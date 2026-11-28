@@ -172,8 +172,22 @@ jobs:
         run: npx --yes wrangler@4 deploy --config wrangler.jsonc --keep-vars
       - name: Check live health endpoint
         run: |
-          curl --fail --silent --show-error --retry 3 --retry-delay 2 -D "$RUNNER_TEMP/masalu-health-headers" https://leader-shift-line-webhook.edn869728.workers.dev/health
-          grep -i '^x-masalu-version: event-trace-2.2' "$RUNNER_TEMP/masalu-health-headers"
+          expected="$(node -e 'const s=require("fs").readFileSync("cloudflare/workers.js","utf8"); const m=s.match(/const MASALU_TRACE_VERSION\s*=\s*["\x27]([^"\x27]+)["\x27]/); if(!m) process.exit(1); process.stdout.write(m[1]);')"
+          for attempt in $(seq 1 12); do
+            if curl --fail --silent --show-error --max-time 15 -H 'Cache-Control: no-cache' -D "$RUNNER_TEMP/masalu-health-headers" -o /dev/null "https://leader-shift-line-webhook.edn869728.workers.dev/health?deployment=$GITHUB_SHA&attempt=$attempt"; then
+              actual="$(awk 'tolower($1)=="x-masalu-version:" {gsub(/\r/,"",$2); print $2}' "$RUNNER_TEMP/masalu-health-headers" | tail -1)"
+              if [[ "$actual" == "$expected" ]]; then
+                echo "Verified Worker version $actual"
+                exit 0
+              fi
+              echo "Attempt $attempt: expected $expected; observed ${actual:-missing}"
+            else
+              echo "Attempt $attempt: health request failed"
+            fi
+            if [[ "$attempt" -lt 12 ]]; then sleep 5; fi
+          done
+          echo "::error::Worker version was not verified after retries"
+          exit 1
 
   deploy-backup-worker:
     name: Update existing second LINE OA Worker
@@ -195,6 +209,20 @@ jobs:
         run: npx --yes wrangler@4 deploy --config wrangler.test.jsonc --keep-vars
       - name: Check second OA health endpoint
         run: |
-          curl --fail --silent --show-error --retry 3 --retry-delay 2 -D "$RUNNER_TEMP/masalu-health-headers" https://leader-shift-line-webhook-test.edn869728.workers.dev/health
-          grep -i '^x-masalu-version: event-trace-2.2' "$RUNNER_TEMP/masalu-health-headers"
+          expected="$(node -e 'const s=require("fs").readFileSync("cloudflare/workers.js","utf8"); const m=s.match(/const MASALU_TRACE_VERSION\s*=\s*["\x27]([^"\x27]+)["\x27]/); if(!m) process.exit(1); process.stdout.write(m[1]);')"
+          for attempt in $(seq 1 12); do
+            if curl --fail --silent --show-error --max-time 15 -H 'Cache-Control: no-cache' -D "$RUNNER_TEMP/masalu-health-headers" -o /dev/null "https://leader-shift-line-webhook-test.edn869728.workers.dev/health?deployment=$GITHUB_SHA&attempt=$attempt"; then
+              actual="$(awk 'tolower($1)=="x-masalu-version:" {gsub(/\r/,"",$2); print $2}' "$RUNNER_TEMP/masalu-health-headers" | tail -1)"
+              if [[ "$actual" == "$expected" ]]; then
+                echo "Verified Worker version $actual"
+                exit 0
+              fi
+              echo "Attempt $attempt: expected $expected; observed ${actual:-missing}"
+            else
+              echo "Attempt $attempt: health request failed"
+            fi
+            if [[ "$attempt" -lt 12 ]]; then sleep 5; fi
+          done
+          echo "::error::Worker version was not verified after retries"
+          exit 1
 
