@@ -7,6 +7,7 @@ const source=await readFile(new URL('../cloudflare/workers.js',import.meta.url),
 const worker=(await import('data:text/javascript;base64,'+Buffer.from(source).toString('base64'))).default;
 const uid='U'+'a'.repeat(32);
 const env={
+  MASALU_EVENT_TRACE:'false',
   GAS_WEB_APP_URL:'https://example.invalid/exec',
   GAS_SHARED_SECRET:'test-secret',
   LINE_CHANNEL_SECRET:'test-secret-line',

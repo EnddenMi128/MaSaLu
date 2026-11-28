@@ -9,6 +9,7 @@ const worker = workerModule.default;
 const menuManifest = JSON.parse(await readFile(new URL('../rich-menu/menu.json',import.meta.url),'utf8'));
 const origin = 'https://enddenmi128.github.io';
 const env = {
+  MASALU_EVENT_TRACE: 'false',
   GAS_SHARED_SECRET: 'test-secret',
   GAS_WEB_APP_URL: 'https://example.invalid/exec',
   LINE_CHANNEL_SECRET: 'test-line-channel-secret',
@@ -424,4 +425,36 @@ test('unavailable loading indicator never prevents rich menu refresh or final re
     assert.equal((await worker.fetch(bindingWebhook('reply','更新個人班表'),env)).status,200);
     assert.deepEqual(calls,['https://api.line.me/v2/bot/chat/loading/start',env.GAS_WEB_APP_URL,'https://api.line.me/v2/bot/message/reply']);
   }finally{globalThis.fetch=old;}
+});
+
+test('trace v2.2 correlates GAS, Flex-only LINE reply, and batch log on both channels',async()=>{
+  for(const channel of ['primary','backup']){
+    const live={...env,MASALU_EVENT_TRACE:'true',MASALU_CHANNEL:channel,LINE_CHANNEL_ACCESS_TOKEN:channel+'-token'};
+    const uid='U'+'a'.repeat(32), id='11111111-1111-1111-1111-111111111111';
+    const event={type:'postback',source:{type:'user',userId:uid},replyToken:'secret-reply',webhookEventId:'trace-123',timestamp:1795710000000,postback:{data:'action=calendar_menu&choice=reply_select&value='+id+'%3A1'}};
+    const body=JSON.stringify({events:[event]});
+    const signature=createHmac('sha256',live.LINE_CHANNEL_SECRET).update(body).digest('base64');
+    const card={type:'flex',altText:'排班回覆',contents:{type:'bubble'}};
+    const old=globalThis.fetch,seen=[],work=[];
+    globalThis.fetch=async(url,init)=>{
+      const data=JSON.parse(init.body);seen.push({url,data,auth:init.headers?.authorization});
+      if(url===live.GAS_WEB_APP_URL)return Response.json(data.kind==='system_event_log'?{ok:true,code:'logged'}:{ok:true,code:'reply_select',replyMessage:card});
+      return Response.json({});
+    };
+    try{
+      const r=await worker.fetch(new Request('https://worker.example/webhook',{method:'POST',body,headers:{'x-line-signature':signature}}),live,{waitUntil:p=>work.push(p)});
+      assert.equal(r.status,200);await Promise.all(work);
+      const request=seen.find(x=>x.data.kind==='calendar_menu_action').data;
+      const flush=seen.find(x=>x.data.kind==='system_event_log').data;
+      const reply=seen.find(x=>x.url==='https://api.line.me/v2/bot/message/reply');
+      assert.equal(request.channel,channel);assert.equal(flush.channel,channel);
+      assert.equal(request.traceId,event.webhookEventId);assert.equal(flush.traceId,request.traceId);
+      assert.equal(flush.traceAttempt,request.traceAttempt);
+      assert.deepEqual(reply.data.messages,[card]);assert.equal(reply.auth,'Bearer '+channel+'-token');
+      assert.ok(flush.rows.some(x=>x.step==='event_routed'&&x.choice==='reply_select'));
+      assert.ok(flush.rows.some(x=>x.step==='line_reply'&&x.status==='accepted'&&x.http===200));
+      assert.ok(flush.rows.some(x=>x.step==='event_finished'&&x.status==='finished'));
+      assert.ok(!JSON.stringify(flush.rows).includes(uid));assert.ok(!JSON.stringify(flush.rows).includes('secret-reply'));
+    }finally{globalThis.fetch=old;}
+  }
 });

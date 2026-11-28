@@ -9,6 +9,7 @@ on:
       - "cloudflare/**"
       - ".clasp.json"
       - "wrangler.jsonc"
+      - "wrangler.test.jsonc"
       - "tests/**"
       - ".github/workflows/masalu-deploy.yml"
   workflow_dispatch:
@@ -30,8 +31,26 @@ jobs:
   verify:
     name: Verify source and routes
     runs-on: ubuntu-latest
+    outputs:
+      deploy_gas: ${{ steps.scope.outputs.deploy_gas }}
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Determine whether GAS source changed
+        id: scope
+        env:
+          BEFORE: ${{ github.event.before }}
+          EVENT: ${{ github.event_name }}
+        shell: bash
+        run: |
+          if [[ "$EVENT" != push || -z "$BEFORE" ]] || ! git cat-file -e "$BEFORE^{commit}" 2>/dev/null; then
+            echo 'deploy_gas=true' >> "$GITHUB_OUTPUT"
+          elif git diff --quiet "$BEFORE" HEAD -- GAS/ .clasp.json; then
+            echo 'deploy_gas=false' >> "$GITHUB_OUTPUT"
+          else
+            echo 'deploy_gas=true' >> "$GITHUB_OUTPUT"
+          fi
       - uses: actions/setup-node@v4
         with:
           node-version: "22"
@@ -70,10 +89,17 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: "22"
-      - name: Require all credentials before any deployment
+      - name: Require Cloudflare credentials
         shell: bash
         run: |
-          for key in CLASPRC_JSON MASALU_GAS_DEPLOYMENT_ID CLOUDFLARE_API_TOKEN CLOUDFLARE_ACCOUNT_ID; do
+          for key in CLOUDFLARE_API_TOKEN CLOUDFLARE_ACCOUNT_ID; do
+            if [[ -z "${!key}" ]]; then exit 1; fi
+          done
+      - name: Require GAS credentials and verified source before GAS deployment
+        if: needs.verify.outputs.deploy_gas == 'true'
+        shell: bash
+        run: |
+          for key in CLASPRC_JSON MASALU_GAS_DEPLOYMENT_ID; do
             if [[ -z "${!key}" ]]; then
               echo "::error::Missing GitHub Actions secret: $key"
               exit 1
@@ -83,7 +109,15 @@ jobs:
             echo "::error::Set repository variable MASALU_GAS_SOURCE_CONFIRMED=true only after confirming GitHub GAS/ contains the complete MSL source."
             exit 1
           fi
+      - name: Verify event receiver exists before overwriting production GAS
+        if: needs.verify.outputs.deploy_gas == 'true'
+        run: |
+          if ! grep -Rq -- 'system_event_log' GAS/; then
+            echo '::error::Production GAS event receiver is not in GitHub. Refusing to overwrite production GAS.'
+            exit 1
+          fi
       - name: Confirm existing GAS deployment ID
+        if: needs.verify.outputs.deploy_gas == 'true'
         shell: bash
         run: |
           printf '%s' "$CLASPRC_JSON" > "$RUNNER_TEMP/.clasprc.json"
@@ -97,7 +131,8 @@ jobs:
 
   deploy-gas:
     name: Update existing MSL deployment
-    needs: preflight
+    needs: [verify, preflight]
+    if: needs.verify.outputs.deploy_gas == 'true'
     runs-on: ubuntu-latest
     env:
       CLASPRC_JSON: ${{ secrets.CLASPRC_JSON }}
@@ -120,7 +155,10 @@ jobs:
 
   deploy-worker:
     name: Update existing LINE Worker
-    needs: deploy-gas
+    needs: [verify, preflight, deploy-gas]
+    if: >-
+      always() && needs.verify.result == 'success' && needs.preflight.result == 'success' &&
+      (needs.deploy-gas.result == 'success' || (needs.deploy-gas.result == 'skipped' && needs.verify.outputs.deploy_gas == 'false'))
     runs-on: ubuntu-latest
     env:
       CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}

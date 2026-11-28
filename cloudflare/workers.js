@@ -7,7 +7,7 @@ var workers_default = {
     const url = new URL(request.url);
     if (url.pathname === "/calendar-api") return handleCalendarApi(request, env);
     if (request.method === "GET" && url.pathname === "/health") {
-      return new Response("ok", { status: 200, headers: { "content-type": "text/plain; charset=utf-8" } });
+      return new Response("ok", { status: 200, headers: { "content-type": "text/plain; charset=utf-8", "x-masalu-version": MASALU_TRACE_VERSION } });
     }
     if (request.method !== "POST" || url.pathname !== "/webhook") {
       return new Response("Not found", { status: 404 });
@@ -33,13 +33,13 @@ var workers_default = {
       const uid = event?.source?.userId;
       const previous = userQueues.get(uid);
       const next = previous ? previous.catch(() => {
-      }).then(() => handleEvent(event, env, ctx)) : handleEvent(event, env, ctx);
+      }).then(() => masaluTraceEvent(event, env, ctx)) : masaluTraceEvent(event, env, ctx);
       userQueues.set(uid, next);
       return next;
     }));
     if (results.some((result) => result.status === "rejected")) {
       for (const result of results) {
-        if (result.status === "rejected") console.error("Webhook processing failed:", String(result.reason?.message || result.reason));
+        if (result.status === "rejected") console.error("Webhook processing failed: see structured event trace");
       }
       return new Response("Temporary processing error", { status: 502 });
     }
@@ -170,13 +170,12 @@ function parseSwapResponse(data) {
 }
 __name(parseSwapResponse, "parseSwapResponse");
 async function handleEvent(event, env, ctx) {
-  if (!event || event.source?.type !== "user" || !/^U[0-9a-f]{32}$/i.test(event.source.userId || "")) return;
+  if (!event || event.source?.type !== "user" || !/^U[0-9a-f]{32}$/i.test(event.source.userId || "")) { masaluWorkerLog(env,"event_routed","skipped",{code:"unsupported_source"}); return; }
   const lineUid = event.source.userId;
   const eventId = event.webhookEventId || "";
   if (event.type === "follow") {
     const result = await sendToGas({ kind: "account_link_follow", lineUid, eventId }, env);
-    if (event.replyToken && result.message) await replyLineSafe(event.replyToken, result.message, env);
-    return;
+    if (event.replyToken && (result.message || result.replyMessage)) await replyLineSafe(event.replyToken, result.message, env, result.quickReply, result.replyMessage);
     return;
   }
   if (event.type === "message" && event.message?.type === "text") {
@@ -216,7 +215,7 @@ async function handleEvent(event, env, ctx) {
     if (text === "\u7F3A\u73ED\u67E5\u8A62") {
       return handleFollowupEvent(event, { kind: "vacancy", choice: "list", lineUid, eventId: eventId || event.message.id || "" }, env);
     }
-    const leaveReview = /^審核請假\s+(L-\d{6,})$/i.exec(text);
+    const leaveReview = /^審核請假\s+((?:L-?\d{6,}|ANG-?\d{6,}))$/i.exec(text);
     if (leaveReview) {
       return handleFollowupEvent(event, {
         kind: "leave_review",
@@ -226,7 +225,7 @@ async function handleEvent(event, env, ctx) {
       }, env);
     }
     if (/^新增替補(?:\s|$)/.test(text)) {
-      const entry = /^新增替補\s+(L-\d{6,})\s+([^\r\n]{1,40}?)\s+(U[0-9a-f]{32})$/i.exec(text);
+      const entry = /^新增替補\s+((?:L-?\d{6,}|ANG-?\d{6,}))\s+([^\r\n]{1,40}?)\s+(U[0-9a-f]{32})$/i.exec(text);
       if (!entry) return replyLineSafe(event.replyToken, "\u8ACB\u8F38\u5165\u300C\u65B0\u589E\u66FF\u88DC L-000001 \u59D3\u540D LINE UID\u300D\u3002", env);
       return handleFollowupEvent(event, {
         kind: "leave_replacement",
@@ -268,17 +267,17 @@ async function handleEvent(event, env, ctx) {
     if (typeof data === "string" && data.startsWith("action=calendar_menu&") && data.length <= 300) {
       const params = new URLSearchParams(data);
       const choice = params.get("choice"), value = params.get("value") || "";
-      if (choice === "keyboard") return;
+      if (choice === "keyboard") { masaluWorkerLog(env,"event_routed","skipped",{code:"open_keyboard"}); return; }
       if (["contact", "leave", "replies", "leave_detail", "contact_target", "leave_pick", "contact_reply", "reply_pick", "reply_select"].includes(choice)) {
         return handleFollowupEvent(event, { kind: "calendar_menu_action", lineUid, eventId, choice, value }, env);
       }
-      return;
+      masaluWorkerLog(env,"event_routed","skipped",{code:"unknown_calendar_choice"}); return;
     }
-    const vacancy = typeof data === "string" && /^action=vacancy&choice=(list|apply|review|approve|reject)&id=([a-f0-9:-]{1,60}|L-\d{6,})$/i.exec(data);
+    const vacancy = typeof data === "string" && /^action=vacancy&choice=(list|apply|review|approve|reject)&id=([a-f0-9:-]{1,60}|(?:L-?\d{6,}|ANG-?\d{6,}))$/i.exec(data);
     if (vacancy) {
       return handleFollowupEvent(event, { kind: "vacancy", lineUid, eventId, choice: vacancy[1], id: vacancy[2] }, env);
     }
-    const leaveReview = typeof data === "string" && /^action=leave_review&serial=(L-\d{6,})&decision=(approve|reject)$/.exec(data);
+    const leaveReview = typeof data === "string" && /^action=leave_review&serial=((?:L-?\d{6,}|ANG-?\d{6,}))&decision=(approve|reject)$/.exec(data);
     if (leaveReview) {
       return handleFollowupEvent(event, { kind: "leave_review", lineUid, eventId, serial: leaveReview[1], decision: leaveReview[2] }, env);
     }
@@ -286,24 +285,26 @@ async function handleEvent(event, env, ctx) {
       const params = new URLSearchParams(data);
       const serial = params.get("serial"), decision = params.get("decision"), staffId = params.get("staff");
       const page = Number(params.get("page"));
-      if (!/^L-\d{6,}$/.test(serial || "") || !["list", "skip", "select", "add", "retry"].includes(decision) || !Number.isSafeInteger(page) || page < 0 || decision === "select" && !staffId) return;
+      if (!/^(?:L-?\d{6,}|ANG-?\d{6,})$/.test(serial || "") || !["list", "skip", "select", "add", "retry"].includes(decision) || !Number.isSafeInteger(page) || page < 0 || decision === "select" && !staffId) return;
       return handleFollowupEvent(event, { kind: "leave_replacement", lineUid, eventId, serial, decision, staffId, page }, env);
     }
     const parsed = parsePostbackData(data);
     const followup = parsed ? null : parseShiftFollowupData(data, event.postback?.params?.date);
     const swap = parsed || followup ? null : parseSwapResponse(data);
     const manager = parsed || followup || swap ? null : parseManagerPostbackData(data);
-    if (!parsed && !followup && !swap && !manager) return;
+    if (!parsed && !followup && !swap && !manager) { masaluWorkerLog(env,"event_routed","skipped",{code:"unknown_postback"}); return; }
     const kind = parsed ? "shift_reply" : followup ? "shift_followup" : swap ? "swap_response" : "manager_decision";
     const payload = { kind, lineUid, eventId, timestamp: event.timestamp, ...parsed || followup || swap || manager };
     if (followup || swap) return handleFollowupEvent(event, payload, env);
     const result = await sendToGas(payload, env);
     const replied = await replyLineSafe(event.replyToken, result.message, env, result.quickReply, result.replyMessage);
-    if (!replied && result.message) {
-      if (result.replyMessage && await replyLineSafe(event.replyToken, result.message, env, result.quickReply)) return;
+    if (!replied && (result.message || result.replyMessage)) {
+      if (result.replyMessage && result.message && await replyLineSafe(event.replyToken, result.message, env, result.quickReply)) return;
       throw new Error("LINE decision reply not delivered: " + result.code);
     }
+    return;
   }
+  masaluWorkerLog(env,"event_routed","skipped",{code:"unsupported_event"});
 }
 __name(handleEvent, "handleEvent");
 async function handleFollowupEvent(event, payload, env) {
@@ -311,8 +312,11 @@ async function handleFollowupEvent(event, payload, env) {
     await showCalendarLoading(payload.lineUid, env);
   }
   const result = await sendToGas(payload, env);
-  if (result.delivered || !result.message) return;
-  if (!await replyLineSafe(event.replyToken, result.message, env, result.quickReply)) {
+  if (result.delivered || (!result.message && !result.replyMessage)) {
+    masaluWorkerLog(env,"line_reply","skipped",{code:result.delivered?"gas_delivered":"no_message"}); return;
+  }
+  if (!await replyLineSafe(event.replyToken, result.message, env, result.quickReply, result.replyMessage)) {
+    if(result.replyMessage && result.message && await replyLineSafe(event.replyToken,result.message,env,result.quickReply)) return;
     throw new Error("LINE follow-up reply not delivered: " + result.code);
   }
 }
@@ -331,7 +335,7 @@ async function showCalendarLoading(lineUid, env) {
 }
 async function handleBindingMessage(replyToken, lineUid, text, eventId, env) {
   const result = await sendToGas({ kind: "bind_or_message", lineUid, text, eventId }, env);
-  const replied = await replyLineSafe(replyToken, result.message, env);
+  const replied = await replyLineSafe(replyToken, result.message, env, result.quickReply, result.replyMessage);
   if (result.code === "bound" && result.message && !replied) {
     await pushBindingConfirmation(lineUid, result.message, env);
   }
@@ -346,6 +350,8 @@ async function pushBindingConfirmation(lineUid, text, env) {
   const body = JSON.stringify({ to: lineUid, messages: [{ type: "text", text: String(text).slice(0, 1800) }] });
   for (let attempt = 0; attempt < 2; attempt++) {
     let response;
+    const start=Date.now();
+    masaluWorkerLog(env,"line_push","started",{sendChannel:masaluChannel(env),choice:"binding_confirmation"});
     try {
       response = await fetch("https://api.line.me/v2/bot/message/push", {
         method: "POST",
@@ -354,17 +360,20 @@ async function pushBindingConfirmation(lineUid, text, env) {
         signal: AbortSignal.timeout(5e3)
       });
     } catch (error) {
+      masaluWorkerLog(env,"line_push","failed",{sendChannel:masaluChannel(env),choice:"binding_confirmation",elapsed:Date.now()-start});
       if (attempt === 0) continue;
       throw error;
     }
-    if (response.ok || response.status === 409 && response.headers.has("x-line-accepted-request-id")) return;
+    const accepted=response.status===409 && response.headers.has("x-line-accepted-request-id");
+    masaluWorkerLog(env,"line_push",response.ok?"accepted":accepted?"already_accepted":response.status===429?"rate_limited":"failed",{sendChannel:masaluChannel(env),choice:"binding_confirmation",http:response.status,elapsed:Date.now()-start});
+    if (response.ok || accepted) return;
     if (response.status < 500 || attempt === 1) {
       throw new Error("LINE binding confirmation push HTTP " + response.status);
     }
   }
 }
 __name(pushBindingConfirmation, "pushBindingConfirmation");
-async function sendToGas(payload, env) {
+async function sendToGasOriginal(payload, env) {
   const response = await fetch(env.GAS_WEB_APP_URL, {
     method: "POST",
     headers: { "content-type": "application/json; charset=UTF-8" },
@@ -375,6 +384,7 @@ async function sendToGas(payload, env) {
     }),
     redirect: "follow"
   });
+  masaluWorkerLog(env,"gas_http",response.ok?"success":"failed",{http:response.status,route:payload.kind});
   if (!response.ok) throw new Error("GAS HTTP " + response.status);
   let result;
   try {
@@ -385,19 +395,19 @@ async function sendToGas(payload, env) {
   if (!result || result.ok !== true) throw new Error("GAS rejected the request: " + String(result?.code || "unknown"));
   return result;
 }
-__name(sendToGas, "sendToGas");
+__name(sendToGasOriginal, "sendToGasOriginal");
 async function replyLineSafe(replyToken, text, env, quickReply, replyMessage) {
-  if (!replyToken || !text) return false;
+  if (!replyToken || (!text && !replyMessage)) return false;
   try {
     await replyLine(replyToken, text, env, quickReply, replyMessage);
     return true;
   } catch (error) {
-    console.error("LINE confirmation reply failed:", String(error.message));
+    console.error("LINE confirmation reply failed: see structured event trace");
     return false;
   }
 }
 __name(replyLineSafe, "replyLineSafe");
-async function replyLine(replyToken, text, env, quickReply, replyMessage) {
+async function replyLineOriginal(replyToken, text, env, quickReply, replyMessage) {
   if (!replyToken) return;
   const message = replyMessage || { type: "text", text: String(text).slice(0, 1800), ...quickReply ? { quickReply } : {} };
   const response = await fetch("https://api.line.me/v2/bot/message/reply", {
@@ -409,8 +419,9 @@ async function replyLine(replyToken, text, env, quickReply, replyMessage) {
     body: JSON.stringify({ replyToken, messages: [message] })
   });
   if (!response.ok) throw new Error("LINE reply HTTP " + response.status);
+  return response.status;
 }
-__name(replyLine, "replyLine");
+__name(replyLineOriginal, "replyLineOriginal");
 export {
   workers_default as default,
   handleCalendarApi,
@@ -418,4 +429,67 @@ export {
   parsePostbackData,
   verifyLineSignature
 };
-//# sourceMappingURL=workers.js.map
+
+
+/** Compatible with the deployed system_event_log v2 receiver. Never store message bodies or credentials. */
+const MASALU_TRACE_VERSION = "event-trace-2.2";
+function masaluChannel(env){return env.MASALU_CHANNEL==="backup"?"backup":"primary";}
+function masaluSafeCode(v){const s=String(v||"");return /^[a-zA-Z0-9_-]{1,80}$/.test(s)?s:"";}
+function masaluSafeLabel(v){
+  const s=String(v||"").trim();
+  return ["個人班表","更新個人班表","更新個人月曆","帳號綁定","缺班查詢","聯絡團員","請假審核","回覆確認","我的UID","啟用月曆自動更新"].includes(s)?s:s?"[內容省略]":"";
+}
+function masaluWorkerLog(env,step,status,extra={}){
+  const t=env.__masaluTrace;if(!t)return;
+  const row={at:new Date().toISOString(),step,status,...extra};
+  console.log(JSON.stringify({system:"MaSaLu",version:MASALU_TRACE_VERSION,trace:t.id,attempt:t.attempt,channel:t.channel,eventTime:t.eventTime,...row}));
+  if(t.rows.length<100)t.rows.push(row);
+}
+function masaluHttp(e){return Number(String(e?.message||"").match(/HTTP (\d{3})/)?.[1])||0;}
+async function masaluTraceEvent(event,env,ctx){
+  if(env.MASALU_EVENT_TRACE==="false")return handleEvent(event,env,ctx);
+  const raw=String(event?.webhookEventId||event?.message?.id||"");
+  const t={id:/^[A-Za-z0-9-]{1,100}$/.test(raw)?raw:crypto.randomUUID(),attempt:crypto.randomUUID(),channel:masaluChannel(env),eventTime:Number(event?.timestamp)||0,rows:[]};
+  const scoped=Object.assign(Object.create(env),{__masaluTrace:t});
+  const start=Date.now();let failed=false;
+  masaluWorkerLog(scoped,"webhook_received","received");
+  masaluWorkerLog(scoped,"signature_verified","success");
+  masaluWorkerLog(scoped,"event_received","received",{eventType:masaluSafeCode(event?.type),label:masaluSafeLabel(event?.message?.text),redelivery:!!event?.deliveryContext?.isRedelivery});
+  try{return await handleEvent(event,scoped,ctx);}
+  catch(e){failed=true;masaluWorkerLog(scoped,"event_exception","failed",{http:masaluHttp(e)});throw e;}
+  finally{
+    masaluWorkerLog(scoped,"event_finished",failed?"failed":"finished",{elapsed:Date.now()-start});
+    const flush=masaluFlushTrace(scoped);
+    if(ctx?.waitUntil)ctx.waitUntil(flush);else await flush;
+  }
+}
+async function masaluFlushTrace(env){
+  const t=env.__masaluTrace,start=Date.now();let http=0;
+  try{
+    const response=await fetch(env.GAS_WEB_APP_URL,{method:"POST",headers:{"content-type":"application/json"},redirect:"follow",signal:AbortSignal.timeout(10000),body:JSON.stringify({kind:"system_event_log",secret:env.GAS_SHARED_SECRET,traceId:t.id,traceAttempt:t.attempt,channel:t.channel,eventTime:t.eventTime,workerVersion:MASALU_TRACE_VERSION,rows:t.rows})});
+    http=response.status;const result=await response.json();
+    if(!response.ok||result.ok!==true)throw Error("log rejected");
+    console.log(JSON.stringify({system:"MaSaLu",version:MASALU_TRACE_VERSION,trace:t.id,attempt:t.attempt,channel:t.channel,step:"event_log_flush",status:"success",http,elapsed:Date.now()-start}));
+  }catch(_){console.error(JSON.stringify({system:"MaSaLu",version:MASALU_TRACE_VERSION,trace:t.id,attempt:t.attempt,channel:t.channel,step:"event_log_flush",status:"failed",http,elapsed:Date.now()-start}));}
+}
+async function sendToGas(payload,env){
+  const t=env.__masaluTrace,route=masaluSafeCode(payload.kind),choice=masaluSafeCode(payload.choice||payload.decision);
+  masaluWorkerLog(env,"event_routed","success",{route,choice});
+  masaluWorkerLog(env,"gas_dispatch","started",{route,choice});
+  const start=Date.now();
+  try{
+    const result=await sendToGasOriginal(t?{...payload,traceId:t.id,traceAttempt:t.attempt,workerVersion:MASALU_TRACE_VERSION,traceEventTime:t.eventTime}:payload,env);
+    masaluWorkerLog(env,"gas_response","success",{route,choice,code:masaluSafeCode(result.code),label:masaluSafeLabel(result.message),elapsed:Date.now()-start});
+    return result;
+  }catch(e){masaluWorkerLog(env,"gas_response","failed",{route,choice,http:masaluHttp(e),elapsed:Date.now()-start});throw e;}
+}
+async function replyLine(replyToken,text,env,quickReply,replyMessage){
+  const start=Date.now(),sendChannel=masaluChannel(env);
+  if(!replyToken){masaluWorkerLog(env,"line_reply","skipped",{sendChannel,code:"missing_reply_token"});return;}
+  masaluWorkerLog(env,"line_reply","started",{sendChannel,label:masaluSafeLabel(text)});
+  try{
+    const http=await replyLineOriginal(replyToken,text,env,quickReply,replyMessage);
+    masaluWorkerLog(env,"line_reply","accepted",{sendChannel,http,elapsed:Date.now()-start});
+    return http;
+  }catch(e){masaluWorkerLog(env,"line_reply","failed",{sendChannel,http:masaluHttp(e),elapsed:Date.now()-start});throw e;}
+}
