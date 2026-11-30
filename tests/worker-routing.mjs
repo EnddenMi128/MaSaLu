@@ -427,7 +427,7 @@ test('unavailable loading indicator never prevents rich menu refresh or final re
   }finally{globalThis.fetch=old;}
 });
 
-test('trace v2.2 correlates GAS, Flex-only LINE reply, and batch log on both channels',async()=>{
+test('restored trace v2.0 correlates GAS, Flex-only LINE reply, and batch log on both channels',async()=>{
   for(const channel of ['primary','backup']){
     const live={...env,MASALU_EVENT_TRACE:'true',MASALU_CHANNEL:channel,LINE_CHANNEL_ACCESS_TOKEN:channel+'-token'};
     const uid='U'+'a'.repeat(32), id='11111111-1111-1111-1111-111111111111';
@@ -457,4 +457,29 @@ test('trace v2.2 correlates GAS, Flex-only LINE reply, and batch log on both cha
       assert.ok(!JSON.stringify(flush.rows).includes(uid));assert.ok(!JSON.stringify(flush.rows).includes('secret-reply'));
     }finally{globalThis.fetch=old;}
   }
+});
+
+test('one shared endpoint selects each OA only by its own verified signature and token',async()=>{
+  const dual={...env,MASALU_EVENT_TRACE:'false',LINE_CHANNEL_SECRET_2:'second-secret',LINE_CHANNEL_ACCESS_TOKEN_2:'second-token'};
+  const calls=[],old=globalThis.fetch;
+  globalThis.fetch=async(url,init)=>{
+    const body=JSON.parse(init.body);calls.push({url,body,auth:init.headers?.authorization});
+    return Response.json(url===dual.GAS_WEB_APP_URL?{ok:true,code:'linked',message:'ok'}:{});
+  };
+  try{
+    const health=await worker.fetch(new Request('https://worker.example/health'),dual);
+    assert.equal(health.headers.get('x-masalu-oa-mode'),'shared-primary-backup');
+    assert.equal(health.headers.get('x-masalu-version'),'event-trace-2.0');
+    for(const [secret,channel,token] of [[dual.LINE_CHANNEL_SECRET,'primary',dual.LINE_CHANNEL_ACCESS_TOKEN],[dual.LINE_CHANNEL_SECRET_2,'backup',dual.LINE_CHANNEL_ACCESS_TOKEN_2]]){
+      const body=JSON.stringify({events:[{type:'message',source:{type:'user',userId:bindingUid},replyToken:'reply',message:{type:'text',text:'帳號綁定'}}]});
+      const sig=createHmac('sha256',secret).update(body).digest('base64');
+      calls.length=0;
+      const r=await worker.fetch(new Request('https://worker.example/webhook',{method:'POST',body,headers:{'x-line-signature':sig}}),dual);
+      assert.equal(r.status,200);assert.equal(calls[0].body.channel,channel);assert.equal(calls[1].auth,'Bearer '+token);
+    }
+    const body=JSON.stringify({events:[]});
+    const sig=createHmac('sha256','second-secret').update(body).digest('base64');
+    const ambiguous={...dual,LINE_CHANNEL_SECRET:'second-secret'};
+    assert.equal((await worker.fetch(new Request('https://worker.example/webhook',{method:'POST',body,headers:{'x-line-signature':sig}}),ambiguous)).status,401);
+  }finally{globalThis.fetch=old;}
 });

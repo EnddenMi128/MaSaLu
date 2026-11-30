@@ -177,7 +177,8 @@ jobs:
             if curl --fail --silent --show-error --max-time 15 -H 'Cache-Control: no-cache' -D "$RUNNER_TEMP/masalu-health-headers" -o /dev/null "https://leader-shift-line-webhook.edn869728.workers.dev/health?deployment=$GITHUB_SHA&attempt=$attempt"; then
               actual="$(awk 'tolower($1)=="x-masalu-version:" {gsub(/\r/,"",$2); print $2}' "$RUNNER_TEMP/masalu-health-headers" | tail -1)"
               if [[ "$actual" == "$expected" ]]; then
-                echo "Verified Worker version $actual"
+                mode="$(awk 'tolower($1)=="x-masalu-oa-mode:" {gsub(/\r/,"",$2); print $2}' "$RUNNER_TEMP/masalu-health-headers" | tail -1)"
+                echo "Verified Worker version $actual; OA mode: ${mode:-unknown}"
                 exit 0
               fi
               echo "Attempt $attempt: expected $expected; observed ${actual:-missing}"
@@ -214,7 +215,8 @@ jobs:
             if curl --fail --silent --show-error --max-time 15 -H 'Cache-Control: no-cache' -D "$RUNNER_TEMP/masalu-health-headers" -o /dev/null "https://leader-shift-line-webhook-test.edn869728.workers.dev/health?deployment=$GITHUB_SHA&attempt=$attempt"; then
               actual="$(awk 'tolower($1)=="x-masalu-version:" {gsub(/\r/,"",$2); print $2}' "$RUNNER_TEMP/masalu-health-headers" | tail -1)"
               if [[ "$actual" == "$expected" ]]; then
-                echo "Verified Worker version $actual"
+                mode="$(awk 'tolower($1)=="x-masalu-oa-mode:" {gsub(/\r/,"",$2); print $2}' "$RUNNER_TEMP/masalu-health-headers" | tail -1)"
+                echo "Verified Worker version $actual; OA mode: ${mode:-unknown}"
                 exit 0
               fi
               echo "Attempt $attempt: expected $expected; observed ${actual:-missing}"

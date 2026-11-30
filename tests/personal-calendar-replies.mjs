@@ -85,8 +85,8 @@ test('ambiguous roster link prevents generating identity-specific actions',()=>{
 });
 test('quick reply postbacks have an existing Worker handler and secure GAS route',()=>{
   assert.match(worker,/function parsePostbackData\(data\)/);
-  assert.match(worker,/qs\.get\("action"\) !== "shift_reply"/);
-  assert.match(worker,/kind = parsed \? "shift_reply"/);
+  assert.match(worker,/qs\.get\(["\x27]action["\x27]\) !== ["\x27]shift_reply["\x27]/);
+  assert.match(worker,/kind = parsed \? ["\x27]shift_reply["\x27]/);
   assert.match(gas,/input\.kind === 'shift_reply'/);
   assert.match(gas,/expectedUid === uid/);
 });
