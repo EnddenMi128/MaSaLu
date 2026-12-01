@@ -12,7 +12,7 @@ function masaluTraceLabel_(v) {
   if(s.startsWith('請選擇要請假的日期與班別')) return '請選擇要請假的日期與班別';
   return s?'[內容省略]':'';
 }
-function masaluTraceToken_(v) {const s=String(v||'');return /^[a-zA-Z0-9_:\-]{1,100}$/.test(s)?s:'';}
+function masaluTraceToken_(v) {const s=String(v||'');return /^[a-zA-Z0-9_.:\-]{1,100}$/.test(s)?s:'';}
 function masaluTraceJson_(value) {return ContentService.createTextOutput(JSON.stringify(value)).setMimeType(ContentService.MimeType.JSON);}
 function masaluTraceSheet_() {
   const book=openBook_();
@@ -66,6 +66,7 @@ function masaluTracePush_(channel,http,identity,messages,response) {
   if(http===429 && response) {try {if(/monthly limit/i.test(response.getContentText())) {status='quota_exceeded';code='monthly_limit';}}catch(_){}}
   const extra={http,choice:channel,sendChannel:channel,code,label:masaluTraceLabel_(messages?.[0]?.text)};
   if(masaluTraceContext_) {masaluTraceStep_('line_push',status,extra);return;}
+  if(typeof Utilities==='undefined'||typeof Utilities.getUuid!=='function'||typeof openBook_!=='function') {console.warn('MaSaLu trace: standalone sheet services unavailable');return;}
   const t={traceId:Utilities.getUuid(),traceAttempt:Utilities.getUuid(),channel:'system',eventTime:Date.now(),rows:[]};
   const row={at:new Date().toISOString(),step:'line_push',status,...extra};
   console.log(JSON.stringify({system:'MaSaLu',layer:'GAS',version:MASALU_GAS_TRACE_VERSION,trace:t.traceId,...row}));

@@ -4,6 +4,7 @@ import vm from 'node:vm';
 import {readFile} from 'node:fs/promises';
 
 const code=await readFile(new URL('../GAS/程式碼.js',import.meta.url),'utf8');
+const traceCode=await readFile(new URL('../GAS/SystemEventLog.js',import.meta.url),'utf8');
 const uid='U'+'a'.repeat(32);
 const other='U'+'b'.repeat(32);
 const quota=JSON.stringify({message:'You have reached your monthly limit.'});
@@ -16,7 +17,7 @@ function prepare(settings, primary=http(429,quota), secondary=http(200)) {
     PropertiesService:{getScriptProperties:()=>({getProperty:key=>settings[key]||''})},
     UrlFetchApp:{fetch(_url,options){calls.push(options);return options.headers.Authorization==='Bearer primary'?primary:secondary;}}
   };
-  vm.createContext(ctx);vm.runInContext(code,ctx);
+  vm.createContext(ctx);vm.runInContext(code,ctx);vm.runInContext(traceCode,ctx);
   ctx.masaluLineRetryKey_=identity=>'key:'+identity;
   return {ctx,calls,log};
 }

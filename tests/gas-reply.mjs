@@ -5,6 +5,7 @@ import vm from 'node:vm';
 import {createHash,createHmac} from 'node:crypto';
 
 const code = await readFile(new URL('../GAS/程式碼.js', import.meta.url), 'utf8');
+const traceCode = await readFile(new URL('../GAS/SystemEventLog.js', import.meta.url), 'utf8');
 const calendarCode = await readFile(new URL('../GAS/CalendarApi.js', import.meta.url), 'utf8');
 const swapCode = await readFile(new URL('../GAS/ShiftSwap.js', import.meta.url), 'utf8');
 const menuActionsCode = await readFile(new URL('../GAS/CalendarMenuActions.js', import.meta.url), 'utf8');
@@ -44,6 +45,7 @@ function harness({mockManagerNotice=true}={}) {
   };
   vm.createContext(ctx);
   vm.runInContext(code,ctx);
+  vm.runInContext(traceCode,ctx);
   vm.runInContext(calendarCode,ctx);
   vm.runInContext(swapCode,ctx);
   vm.runInContext(menuActionsCode,ctx);
