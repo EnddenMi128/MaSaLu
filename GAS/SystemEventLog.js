@@ -66,7 +66,7 @@ function masaluTracePush_(channel,http,identity,messages,response) {
   if(http===429 && response) {try {if(/monthly limit/i.test(response.getContentText())) {status='quota_exceeded';code='monthly_limit';}}catch(_){}}
   const extra={http,choice:channel,sendChannel:channel,code,label:masaluTraceLabel_(messages?.[0]?.text)};
   if(masaluTraceContext_) {masaluTraceStep_('line_push',status,extra);return;}
-  if(typeof Utilities==='undefined'||typeof Utilities.getUuid!=='function'||typeof openBook_!=='function') {console.warn('MaSaLu trace: standalone sheet services unavailable');return;}
+  if(typeof Utilities==='undefined'||typeof Utilities.getUuid!=='function'||typeof openBook_!=='function') {if(typeof console.warn==='function')console.warn('MaSaLu trace: standalone sheet services unavailable');return;}
   const t={traceId:Utilities.getUuid(),traceAttempt:Utilities.getUuid(),channel:'system',eventTime:Date.now(),rows:[]};
   const row={at:new Date().toISOString(),step:'line_push',status,...extra};
   console.log(JSON.stringify({system:'MaSaLu',layer:'GAS',version:MASALU_GAS_TRACE_VERSION,trace:t.traceId,...row}));
