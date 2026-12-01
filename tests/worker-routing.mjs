@@ -460,7 +460,7 @@ test('restored trace v2.0 correlates GAS, Flex-only LINE reply, and batch log on
 });
 
 test('one shared endpoint selects each OA only by its own verified signature and token',async()=>{
-  const dual={...env,LINE_CHANNEL_SECRET_2:'second-secret',LINE_CHANNEL_ACCESS_TOKEN_2:'second-token'};
+  const dual={...env,MASALU_EVENT_TRACE:'true',LINE_CHANNEL_SECRET_2:'second-secret',LINE_CHANNEL_ACCESS_TOKEN_2:'second-token'};
   const calls=[],old=globalThis.fetch;
   globalThis.fetch=async(url,init)=>{
     const body=JSON.parse(init.body);calls.push({url,body,auth:init.headers?.authorization});
@@ -470,6 +470,7 @@ test('one shared endpoint selects each OA only by its own verified signature and
     const health=await worker.fetch(new Request('https://worker.example/health'),dual);
     assert.equal(health.headers.get('x-masalu-oa-mode'),'shared-primary-backup');
     assert.equal(health.headers.get('x-masalu-version'),'event-trace-2.0');
+    assert.equal(health.headers.get('x-masalu-trace'),'enabled');
     assert.equal(health.headers.get('x-masalu-trace'),'enabled');
     for(const [secret,channel,token] of [[dual.LINE_CHANNEL_SECRET,'primary',dual.LINE_CHANNEL_ACCESS_TOKEN],[dual.LINE_CHANNEL_SECRET_2,'backup',dual.LINE_CHANNEL_ACCESS_TOKEN_2]]){
       const body=JSON.stringify({events:[{type:'message',source:{type:'user',userId:bindingUid},replyToken:'reply',message:{type:'text',text:'帳號綁定'}}]});

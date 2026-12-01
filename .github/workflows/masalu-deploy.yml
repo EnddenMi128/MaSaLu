@@ -179,7 +179,9 @@ jobs:
               actual="$(awk 'tolower($1)=="x-masalu-version:" {gsub(/\r/,"",$2); print $2}' "$RUNNER_TEMP/masalu-health-headers" | tail -1)"
               if [[ "$actual" == "$expected" ]]; then
                 mode="$(awk 'tolower($1)=="x-masalu-oa-mode:" {gsub(/\r/,"",$2); print $2}' "$RUNNER_TEMP/masalu-health-headers" | tail -1)"
-                echo "Verified Worker version $actual; OA mode: ${mode:-unknown}"
+                trace="$(awk 'tolower($1)=="x-masalu-trace:" {gsub(/\r/,"",$2); print $2}' "$RUNNER_TEMP/masalu-health-headers" | tail -1)"
+                if [[ "$trace" != "enabled" ]]; then echo "::error::Event trace is disabled"; exit 1; fi
+                echo "Verified Worker version $actual; OA mode: ${mode:-unknown}; trace: $trace"
                 exit 0
               fi
               echo "Attempt $attempt: expected $expected; observed ${actual:-missing}"
@@ -217,7 +219,9 @@ jobs:
               actual="$(awk 'tolower($1)=="x-masalu-version:" {gsub(/\r/,"",$2); print $2}' "$RUNNER_TEMP/masalu-health-headers" | tail -1)"
               if [[ "$actual" == "$expected" ]]; then
                 mode="$(awk 'tolower($1)=="x-masalu-oa-mode:" {gsub(/\r/,"",$2); print $2}' "$RUNNER_TEMP/masalu-health-headers" | tail -1)"
-                echo "Verified Worker version $actual; OA mode: ${mode:-unknown}"
+                trace="$(awk 'tolower($1)=="x-masalu-trace:" {gsub(/\r/,"",$2); print $2}' "$RUNNER_TEMP/masalu-health-headers" | tail -1)"
+                if [[ "$trace" != "enabled" ]]; then echo "::error::Event trace is disabled"; exit 1; fi
+                echo "Verified Worker version $actual; OA mode: ${mode:-unknown}; trace: $trace"
                 exit 0
               fi
               echo "Attempt $attempt: expected $expected; observed ${actual:-missing}"

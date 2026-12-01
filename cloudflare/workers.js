@@ -6,7 +6,7 @@ var workers_default = {
     const url = new URL(request.url);
     if (url.pathname === '/calendar-api') return handleCalendarApi(request, env);
     if (request.method === 'GET' && url.pathname === '/health') {
-      return new Response('ok', { status: 200, headers: { 'content-type': 'text/plain; charset=utf-8', 'cache-control':'no-store', 'x-masalu-version':MASALU_TRACE_VERSION, 'x-masalu-oa-mode':masaluOaMode(env), 'x-masalu-trace':'enabled' } });
+      return new Response('ok', { status: 200, headers: { 'content-type': 'text/plain; charset=utf-8', 'cache-control':'no-store', 'x-masalu-version':MASALU_TRACE_VERSION, 'x-masalu-oa-mode':masaluOaMode(env), 'x-masalu-trace':env.MASALU_EVENT_TRACE==='false'?'disabled':'enabled', 'x-masalu-trace':'enabled' } });
     }
     if (request.method !== 'POST' || url.pathname !== '/webhook') return new Response('Not found', { status: 404 });
     if (!env.GAS_SHARED_SECRET || !env.GAS_WEB_APP_URL || !env.LINE_CHANNEL_SECRET || !env.LINE_CHANNEL_ACCESS_TOKEN) {
@@ -366,6 +366,7 @@ function masaluWorkerLog(env, step, status, extra={}) {
   if(t.rows.length<100) t.rows.push(row);
 }
 async function masaluTraceEvent(event, env, ctx) {
+  if(env.MASALU_EVENT_TRACE==='false')return handleEvent(event,env,ctx);
   const t={id:String(event?.webhookEventId||event?.message?.id||crypto.randomUUID()),attempt:crypto.randomUUID(),channel:env.MASALU_CHANNEL==='backup'?'backup':'primary',eventTime:Number(event?.timestamp)||0,rows:[]};
   const scoped=masaluTraceEnv(env,t);
   masaluWorkerLog(scoped,'webhook_received','received');

@@ -12,17 +12,18 @@ function eventLogHarness(initialHeader=[]) {
     getLastRow:()=>state.rows.length+(state.header.some(Boolean)?1:0),
     setFrozenRows:n=>{state.frozen=n;},
     getRange(r,c,n,m){
-      if(r===1) return {
-        getDisplayValues:()=>[state.header.slice(c-1,c-1+(m||1))],
-        setValues:values=>{state.header.splice(c-1,values[0].length,...values[0]);return this;},
-        setValue:value=>{state.header[c-1]=value;return this;},
-        setBackground:()=>this,setFontColor:()=>this,setFontWeight:()=>this
-      };
-      return {
-        isBlank:()=>true,
-        setValues:values=>{state.rows.push(...values.map(row=>row.slice()));return this;},
-        offset:()=>({setNumberFormat(){}})
-      };
+      const range={};
+      if(r===1){
+        range.getDisplayValues=()=>[state.header.slice(c-1,c-1+(m||1))];
+        range.setValues=values=>{state.header.splice(c-1,values[0].length,...values[0]);return range;};
+        range.setValue=value=>{state.header[c-1]=value;return range;};
+        range.setBackground=()=>range;range.setFontColor=()=>range;range.setFontWeight=()=>range;
+        return range;
+      }
+      range.isBlank=()=>true;
+      range.setValues=values=>{state.rows.push(...values.map(row=>row.slice()));return range;};
+      range.offset=()=>({setNumberFormat(){}});
+      return range;
     }
   };
   const ctx={
