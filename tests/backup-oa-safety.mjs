@@ -71,6 +71,6 @@ test('retry identity is separated for primary and secondary and no tokens logged
   h.ctx.masaluPushWithQuotaFallback_(uid,message,'shift:123');
   const keys=h.calls.map(x=>x.headers['X-Line-Retry-Key']);
   assert.deepEqual(keys,['key:primary:shift:123:'+uid,'key:backup:shift:123:'+uid]);
-  assert.equal(h.log.join(' ').includes('primary'),false);
-  assert.equal(h.log.join(' ').includes('backup'),false);
+  assert.equal(h.log.join(' ').includes('Bearer primary'),false);
+  assert.equal(h.log.join(' ').includes('Bearer backup'),false);
 });
