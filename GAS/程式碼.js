@@ -335,7 +335,7 @@ function employeeIndex_() {
 }
 
 /** Cloudflare Worker 經驗證後呼叫；一般公網請求沒有共享密鑰就不能修改。 */
-function doPost(e) {
+function masaluOriginalDoPost_(e) {
   let result;
   try {
     if (!e || !e.postData || !e.postData.contents) throw new Error('缺少 JSON Body');
@@ -605,10 +605,17 @@ function masaluPushWithQuotaFallback_(uid, messages, retryIdentity) {
   const send = (token, channel) => {
     const headers = {Authorization:'Bearer '+token};
     if (retryIdentity) headers['X-Line-Retry-Key'] = masaluLineRetryKey_(channel+':'+retryIdentity+':'+uid);
-    return UrlFetchApp.fetch('https://api.line.me/v2/bot/message/push', {
-      method:'post',contentType:'application/json; charset=UTF-8',headers,
-      payload:body,muteHttpExceptions:true
-    });
+    try {
+      const response = UrlFetchApp.fetch('https://api.line.me/v2/bot/message/push', {
+        method:'post',contentType:'application/json; charset=UTF-8',headers,
+        payload:body,muteHttpExceptions:true
+      });
+      masaluTracePush_(channel,response.getResponseCode(),retryIdentity,messages,response);
+      return response;
+    } catch (err) {
+      masaluTracePush_(channel,0,retryIdentity,messages);
+      throw err;
+    }
   };
   const first = send(primary,'primary');
   const monthlyLimit = first.getResponseCode()===429 &&
@@ -621,6 +628,7 @@ function masaluPushWithQuotaFallback_(uid, messages, retryIdentity) {
   const eligible = (properties.getProperty('MASALU_BACKUP_FRIEND_UIDS') || '')
     .split(/[\s,]+/).includes(uid);
   if (!backup || !eligible) return {response:first,channel:'primary'};
+  masaluTraceFallback_('primary','backup');
   const second = send(backup,'backup');
   const status = second.getResponseCode();
   if (status>=200 && status<300 || retryIdentity && status===409 && masaluLineRetryAccepted_(second)) {

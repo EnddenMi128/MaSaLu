@@ -6,7 +6,7 @@ var workers_default = {
     const url = new URL(request.url);
     if (url.pathname === '/calendar-api') return handleCalendarApi(request, env);
     if (request.method === 'GET' && url.pathname === '/health') {
-      return new Response('ok', { status: 200, headers: { 'content-type': 'text/plain; charset=utf-8', 'cache-control':'no-store', 'x-masalu-version':MASALU_TRACE_VERSION, 'x-masalu-oa-mode':masaluOaMode(env) } });
+      return new Response('ok', { status: 200, headers: { 'content-type': 'text/plain; charset=utf-8', 'cache-control':'no-store', 'x-masalu-version':MASALU_TRACE_VERSION, 'x-masalu-oa-mode':masaluOaMode(env), 'x-masalu-trace':'enabled' } });
     }
     if (request.method !== 'POST' || url.pathname !== '/webhook') return new Response('Not found', { status: 404 });
     if (!env.GAS_SHARED_SECRET || !env.GAS_WEB_APP_URL || !env.LINE_CHANNEL_SECRET || !env.LINE_CHANNEL_ACCESS_TOKEN) {
@@ -366,7 +366,6 @@ function masaluWorkerLog(env, step, status, extra={}) {
   if(t.rows.length<100) t.rows.push(row);
 }
 async function masaluTraceEvent(event, env, ctx) {
-  if(env.MASALU_EVENT_TRACE==='false')return handleEvent(event,env,ctx);
   const t={id:String(event?.webhookEventId||event?.message?.id||crypto.randomUUID()),attempt:crypto.randomUUID(),channel:env.MASALU_CHANNEL==='backup'?'backup':'primary',eventTime:Number(event?.timestamp)||0,rows:[]};
   const scoped=masaluTraceEnv(env,t);
   masaluWorkerLog(scoped,'webhook_received','received');
@@ -383,13 +382,16 @@ async function masaluTraceEvent(event, env, ctx) {
   }
 }
 async function masaluFlushTrace(env) {
-  const t=env.__masaluTrace;
+  const t=env.__masaluTrace, start=Date.now();
   try {
     const response=await fetch(env.GAS_WEB_APP_URL,{method:'POST',headers:{'content-type':'application/json'},redirect:'follow',signal:AbortSignal.timeout(10000),body:JSON.stringify({kind:'system_event_log',secret:env.GAS_SHARED_SECRET,traceId:t.id,traceAttempt:t.attempt,channel:t.channel,eventTime:t.eventTime,workerVersion:MASALU_TRACE_VERSION,rows:t.rows})});
     const result=await response.json();
-    if(!response.ok||result.ok!==true) throw new Error('log rejected');
-    console.log(JSON.stringify({system:'MaSaLu',trace:t.id,attempt:t.attempt,channel:t.channel,step:'event_log_flush',status:'success',http:response.status}));
-  } catch(e) {console.error(JSON.stringify({system:'MaSaLu',trace:t.id,attempt:t.attempt,step:'event_log_flush',status:'failed'}));}
+    if(!response.ok||result.ok!==true) {
+      console.error(JSON.stringify({system:'MaSaLu',version:MASALU_TRACE_VERSION,trace:t.id,attempt:t.attempt,channel:t.channel,step:'event_log_flush',status:'failed',http:response.status,code:String(result?.code||'invalid_response').slice(0,60),elapsed:Date.now()-start}));
+      return;
+    }
+    console.log(JSON.stringify({system:'MaSaLu',version:MASALU_TRACE_VERSION,trace:t.id,attempt:t.attempt,channel:t.channel,step:'event_log_flush',status:'success',http:response.status,elapsed:Date.now()-start}));
+  } catch(e) {console.error(JSON.stringify({system:'MaSaLu',version:MASALU_TRACE_VERSION,trace:t.id,attempt:t.attempt,channel:t.channel,step:'event_log_flush',status:'failed',code:'network_or_invalid_json',elapsed:Date.now()-start}));}
 }
 async function sendToGas(payload, env) {
   const t=env.__masaluTrace;
@@ -398,7 +400,7 @@ async function sendToGas(payload, env) {
   const start=Date.now();
   try {
     const result=await sendToGasOriginal(t?{...payload,traceId:t.id,traceAttempt:t.attempt,workerVersion:MASALU_TRACE_VERSION,traceEventTime:t.eventTime}:payload,env);
-    masaluWorkerLog(env,'gas_response','success',{route:payload.kind,code:result.code||'',label:masaluTraceLabel(result.message),elapsed:Date.now()-start});
+    masaluWorkerLog(env,'gas_response',result?.ok===false?'rejected':'success',{route:payload.kind,code:result.code||'',label:masaluTraceLabel(result.message),elapsed:Date.now()-start});
     return result;
   } catch(e) {
     const http=Number(String(e?.message||'').match(/HTTP (\d{3})/)?.[1])||0;

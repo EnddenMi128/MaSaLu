@@ -460,22 +460,29 @@ test('restored trace v2.0 correlates GAS, Flex-only LINE reply, and batch log on
 });
 
 test('one shared endpoint selects each OA only by its own verified signature and token',async()=>{
-  const dual={...env,MASALU_EVENT_TRACE:'false',LINE_CHANNEL_SECRET_2:'second-secret',LINE_CHANNEL_ACCESS_TOKEN_2:'second-token'};
+  const dual={...env,LINE_CHANNEL_SECRET_2:'second-secret',LINE_CHANNEL_ACCESS_TOKEN_2:'second-token'};
   const calls=[],old=globalThis.fetch;
   globalThis.fetch=async(url,init)=>{
     const body=JSON.parse(init.body);calls.push({url,body,auth:init.headers?.authorization});
-    return Response.json(url===dual.GAS_WEB_APP_URL?{ok:true,code:'linked',message:'ok'}:{});
+    return Response.json(url===dual.GAS_WEB_APP_URL ? (body.kind==='system_event_log'?{ok:true,code:'logged'}:{ok:true,code:'linked',message:'ok'}) : {});
   };
   try{
     const health=await worker.fetch(new Request('https://worker.example/health'),dual);
     assert.equal(health.headers.get('x-masalu-oa-mode'),'shared-primary-backup');
     assert.equal(health.headers.get('x-masalu-version'),'event-trace-2.0');
+    assert.equal(health.headers.get('x-masalu-trace'),'enabled');
     for(const [secret,channel,token] of [[dual.LINE_CHANNEL_SECRET,'primary',dual.LINE_CHANNEL_ACCESS_TOKEN],[dual.LINE_CHANNEL_SECRET_2,'backup',dual.LINE_CHANNEL_ACCESS_TOKEN_2]]){
       const body=JSON.stringify({events:[{type:'message',source:{type:'user',userId:bindingUid},replyToken:'reply',message:{type:'text',text:'帳號綁定'}}]});
       const sig=createHmac('sha256',secret).update(body).digest('base64');
       calls.length=0;
       const r=await worker.fetch(new Request('https://worker.example/webhook',{method:'POST',body,headers:{'x-line-signature':sig}}),dual);
-      assert.equal(r.status,200);assert.equal(calls[0].body.channel,channel);assert.equal(calls[1].auth,'Bearer '+token);
+      assert.equal(r.status,200);
+      const gasCall=calls.find(x=>x.url===dual.GAS_WEB_APP_URL&&x.body.kind!=='system_event_log');
+      const lineReply=calls.find(x=>x.url==='https://api.line.me/v2/bot/message/reply');
+      const traceCall=calls.find(x=>x.url===dual.GAS_WEB_APP_URL&&x.body.kind==='system_event_log');
+      assert.equal(gasCall.body.channel,channel);assert.equal(lineReply.auth,'Bearer '+token);
+      assert.equal(traceCall.body.channel,channel);assert.equal(traceCall.body.workerVersion,'event-trace-2.0');
+      assert.ok(traceCall.body.rows.some(row=>row.step==='event_finished'));
     }
     const body=JSON.stringify({events:[]});
     const sig=createHmac('sha256','second-secret').update(body).digest('base64');

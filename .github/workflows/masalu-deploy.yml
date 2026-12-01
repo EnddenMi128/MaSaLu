@@ -58,6 +58,7 @@ jobs:
         run: |
           node --check cloudflare/workers.js
           node --check GAS/程式碼.js
+          node --check GAS/SystemEventLog.js
           node --check GAS/CalendarApi.js
       - name: Manifest and targets
         run: |
