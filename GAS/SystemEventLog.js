@@ -37,7 +37,8 @@ function masaluTraceSheet_() {
   return sheet;
 }
 function masaluTraceWrite_(t, rows, layer) {
-  if(!Array.isArray(rows)||!rows.length) return true;
+  if(!Array.isArray(rows)||rows.length>100) return false;
+  if(!rows.length) return true;
   const lock=LockService.getScriptLock();
   if(!lock.tryLock(5000)){if(typeof console.warn==='function')console.warn('MaSaLu trace: sheet lock busy');return false;}
   try {
@@ -73,7 +74,11 @@ function masaluTracePush_(channel,http,identity,messages,response) {
   try{masaluTraceWrite_(t,[row],'GAS');}catch(_){console.error('MaSaLu trace: standalone flush failed');}
 }
 function masaluTraceFallback_(from,to) {
-  masaluTraceStep_('line_fallback','switching',{choice:from+'_to_'+to,sendChannel:to,code:'monthly_limit'});
+  const extra={choice:from+'_to_'+to,sendChannel:to,code:'monthly_limit'};
+  if(masaluTraceContext_) {masaluTraceStep_('line_fallback','switching',extra);return;}
+  if(typeof Utilities==='undefined'||typeof Utilities.getUuid!=='function'||typeof openBook_!=='function') return;
+  const t={traceId:Utilities.getUuid(),traceAttempt:Utilities.getUuid(),channel:'system',eventTime:Date.now()};
+  try{masaluTraceWrite_(t,[{at:new Date().toISOString(),step:'line_fallback',status:'switching',...extra}],'GAS');}catch(_){console.error('MaSaLu trace: standalone fallback write failed');}
 }
 function doPost(e) {
   let input;
