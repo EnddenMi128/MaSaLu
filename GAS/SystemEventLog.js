@@ -39,7 +39,7 @@ function masaluTraceSheet_() {
 function masaluTraceWrite_(t, rows, layer) {
   if(!Array.isArray(rows)||!rows.length) return true;
   const lock=LockService.getScriptLock();
-  if(!lock.tryLock(5000)){console.warn('MaSaLu trace: sheet lock busy');return false;}
+  if(!lock.tryLock(5000)){if(typeof console.warn==='function')console.warn('MaSaLu trace: sheet lock busy');return false;}
   try {
     const sheet=masaluTraceSheet_();
     const vals=rows.slice(0,100).map(r=>{
