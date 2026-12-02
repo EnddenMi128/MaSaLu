@@ -25,8 +25,8 @@ jobs:
           start=$(date -u -d "$today - $weekday days" +%F)
           echo "start=$start" >> "$GITHUB_OUTPUT"
           if jq -e --arg start "$start" '.start == $start and .menu.size.height == 1686' rich-menu/menu.json >/dev/null &&
-             test -f "rich-menu/calendar-$start-tall-v6.jpg" &&
-             test -f "rich-menu/personal-grid-tall-v6-$start.json"; then
+             test -f "rich-menu/calendar-$start-tall-v7.jpg" &&
+             test -f "rich-menu/personal-grid-tall-v7-$start.json"; then
             echo "current=true" >> "$GITHUB_OUTPUT"
           fi
       - name: Generate and save this week's menu
