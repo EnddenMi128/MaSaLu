@@ -1,9 +1,10 @@
 {
-  "alias": "masalu-tall-v7-2026-12-06-bind",
+  "alias": "masalu-tall-v7-2026-12-06-today",
   "image": "calendar-2026-12-06-tall-v7.jpg",
   "personal": "personal-grid-tall-v7-2026-12-06.json",
   "start": "2026-12-06",
   "end": "2026-12-19",
+  "today": "2026-12-06",
   "menu": {
     "size": {
       "width": 2500,
