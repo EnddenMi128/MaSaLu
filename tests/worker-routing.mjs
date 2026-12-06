@@ -368,7 +368,13 @@ test('all rich menu shortcuts and new reply buttons reach their respective route
     assert.ok(bounds.x>=0 && bounds.y>=0 && bounds.width>0 && bounds.height>0 &&
       bounds.x+bounds.width<=width && bounds.y+bounds.height<=height);
     if (action.type==='uri') assert.equal(new URL(action.uri).hostname,'liff.line.me');
-    else routes.push({type:'message',message:{type:'text',text:action.text}});
+    else if (action.type==='postback') {
+      assert.equal(action.label,'帳號綁定');
+      assert.equal(action.inputOption,'openKeyboard');
+      assert.equal(action.fillInText,'帳號綁定：A');
+      routes.push({type:'postback',postback:{data:action.data}});
+      routes.push({type:'message',message:{type:'text',text:action.fillInText+'03'}});
+    } else routes.push({type:'message',message:{type:'text',text:action.text}});
   }
   for (const data of [
     'action=leave_replacement&serial=L-000001&decision=skip',
@@ -400,14 +406,15 @@ test('all rich menu shortcuts and new reply buttons reach their respective route
       method:'POST',body,headers:{'x-line-signature':signature}}),env);
     assert.equal(response.status,200);
     assert.deepEqual(calls.map(call=>[call.kind,call.choice || call.decision]),[
-      ['account_link_start',undefined],
+      ['account_link_confirm',undefined],
       ['calendar_menu_action','contact'],['calendar_menu_action','leave'],['calendar_menu_action','replies'],
       ['vacancy','list'],['personal_calendar_menu',undefined],['leave_replacement','skip'],
       ['leave_replacement','select'],['calendar_menu_action','leave_pick'],
       ['calendar_menu_action','reply_pick'],['calendar_menu_action','reply_select'],
       ['calendar_menu_action','contact_reply'],['vacancy','reject'],['calendar_menu_action','reply_send']
     ]);
-    assert.equal(receipts.length,routes.length);
+    assert.equal(calls[0].employeeId,'A03');
+    assert.equal(receipts.length,routes.length-1);
     assert.deepEqual(receipts[4].messages,[{type:'text',text:'現已滿班'}]);
   } finally {globalThis.fetch=old;}
 });

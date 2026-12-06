@@ -30,9 +30,24 @@ function masaluAccountLinkEmployee_(input) {
   if (!person || person.id !== String(input.employeeId || '').toUpperCase())
     return {ok:true,code:'employee_mismatch',message:'工號與目前已綁定的 LINE 身分不符，請確認後重新輸入。'};
   properties.deleteProperty(key);
-  if (input.channel === 'backup') masaluRememberBackupFriend_(uid);
-  const other = input.channel === 'backup' ? 'primary' : 'backup';
-  const token = properties.getProperty(other === 'backup' ? 'MASALU_BACKUP_LINE_CHANNEL_ACCESS_TOKEN' : 'LINE_CHANNEL_ACCESS_TOKEN');
+  return masaluCompleteAccountLink_(uid,input.channel,person);
+}
+
+function masaluAccountLinkConfirm_(input) {
+  const uid = String(input.lineUid || '');
+  const person = masaluAccountLinkIdentity_(uid);
+  if (!person) return {ok:true,code:'unbound',
+    message:'首次綁定請向團長索取你的綁定資料，收到後把「姓名 12 碼綁定碼」整行貼到這裡送出。'};
+  if (person.id !== String(input.employeeId || '').toUpperCase()) {
+    return {ok:true,code:'employee_mismatch',message:'這個工號與你的 LINE 身分不符。請確認工號後，再點「帳號綁定」補上數字。'};
+  }
+  return masaluCompleteAccountLink_(uid,input.channel,person);
+}
+
+function masaluCompleteAccountLink_(uid,channel,person) {
+  if (channel === 'backup') masaluRememberBackupFriend_(uid);
+  const other = channel === 'backup' ? 'primary' : 'backup';
+  const token = PropertiesService.getScriptProperties().getProperty(other === 'backup' ? 'MASALU_BACKUP_LINE_CHANNEL_ACCESS_TOKEN' : 'LINE_CHANNEL_ACCESS_TOKEN');
   if (!token) return {ok:true,code:'channel_unavailable',message:'另一個官方帳號尚未設定完成，請稍後再試。'};
   const profile = UrlFetchApp.fetch('https://api.line.me/v2/bot/profile/'+encodeURIComponent(uid),{
     headers:{Authorization:'Bearer '+token},muteHttpExceptions:true});

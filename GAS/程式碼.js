@@ -369,6 +369,8 @@ function masaluOriginalDoPost_(e) {
       result = masaluAccountLinkStart_(input);
     } else if (input.kind === 'account_link_employee_id') {
       result = masaluAccountLinkEmployee_(input);
+    } else if (input.kind === 'account_link_confirm') {
+      result = masaluAccountLinkConfirm_(input);
     } else if (input.kind === 'account_link_follow') {
       result = masaluAccountLinkFollow_(input);
     } else if (input.kind === 'enable_weekly_calendar_menu') {

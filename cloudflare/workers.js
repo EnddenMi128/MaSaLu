@@ -182,6 +182,12 @@ async function handleEvent(event, env, ctx) {
   }
   if (event.type === 'message' && event.message?.type === 'text') {
     const text = String(event.message.text || '').trim();
+    const linkText = text.normalize('NFKC');
+    if (/^帳號綁定\s*:/.test(linkText)) {
+      const link = /^帳號綁定\s*:\s*(A\d{2,3})$/i.exec(linkText);
+      if (!link) return replyLineSafe(event.replyToken, '請在 A 後面補上工號數字，例如「帳號綁定：A03」。', env);
+      return handleFollowupEvent(event, { kind: 'account_link_confirm', lineUid, employeeId: link[1].toUpperCase(), eventId: eventId || event.message.id || '' }, env);
+    }
     if (text === '帳號綁定') {
       return handleFollowupEvent(event, { kind: 'account_link_start', lineUid, eventId: eventId || event.message.id || '' }, env);
     }

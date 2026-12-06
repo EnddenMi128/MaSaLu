@@ -113,6 +113,11 @@ test('account linking checks existing UID and employee ID, then auto-registers b
     return {getResponseCode:()=>url.endsWith('/bot/info')?200:404,
       getContentText:()=>JSON.stringify({basicId:'@masalu2'})};
   };
+  assert.equal(ctx.masaluAccountLinkConfirm_({lineUid:managerUid,channel:'primary',employeeId:'A03'}).code,'unbound');
+  assert.equal(ctx.masaluAccountLinkConfirm_({lineUid:uid,channel:'primary',employeeId:'A02'}).code,'employee_mismatch');
+  assert.equal(calls.length,0);
+  assert.equal(ctx.masaluAccountLinkConfirm_({lineUid:uid,channel:'primary',employeeId:'A03'}).code,'add_friend');
+  calls.length=0;
   assert.equal(ctx.masaluAccountLinkStart_({lineUid:uid,channel:'primary'}).code,'await_employee_id');
   assert.equal(ctx.masaluAccountLinkEmployee_({lineUid:uid,channel:'primary',employeeId:'A02'}).code,'employee_mismatch');
   const link=ctx.masaluAccountLinkEmployee_({lineUid:uid,channel:'primary',employeeId:'A03'});

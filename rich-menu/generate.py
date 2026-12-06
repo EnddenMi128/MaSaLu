@@ -62,9 +62,14 @@ def generate(today, font_path, font_index):
         box = (x, 1500, x + 482, 1660)
         draw.rounded_rectangle(box, radius=12, fill=ACCENT)
         draw.text((x + 241, 1580), label, font=fonts[68], fill=BG, anchor="mm")
+        action = {"type": "message", "label": label, "text": label}
+        if label == "帳號綁定":
+            action = {"type": "postback", "label": label,
+                      "data": "action=calendar_menu&choice=keyboard",
+                      "inputOption": "openKeyboard", "fillInText": "帳號綁定：A"}
         areas.append({
             "bounds": {"x": x, "y": 1500, "width": 482, "height": 160},
-            "action": {"type": "message", "label": label, "text": label},
+            "action": action,
         })
     personal_button = (2070, 42, 2475, 168)
     draw.rounded_rectangle(personal_button, radius=16, fill=ACCENT)
@@ -90,7 +95,7 @@ def generate(today, font_path, font_index):
         "pixels": base64.b64encode(gzip.compress(personal.tobytes(), mtime=0)).decode(),
         "palette": palette, "glyphs": glyphs
     }, ensure_ascii=False), encoding="utf-8")
-    manifest = {"alias": f"masalu-tall-v7-{start.isoformat()}", "image": image_name,
+    manifest = {"alias": f"masalu-tall-v7-{start.isoformat()}-bind", "image": image_name,
                 "personal": personal_name,
                 "start": start.isoformat(), "end": end.isoformat(),
                 "menu": {"size": {"width": WIDTH, "height": HEIGHT}, "selected": True,
