@@ -35,7 +35,7 @@ function masaluSyncPersonalMenus_(page, assets, token, properties, requestedUid,
         properties.setProperty(key, JSON.stringify(state));
       }
       const signature = entries.length ? Utilities.base64EncodeWebSafe(
-        Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256, JSON.stringify(['grid-checkmark', page.personal, page.menu.areas, entries]))
+        Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256, JSON.stringify(['grid-checkmark', page.personal, page.today, page.menu.areas, entries]))
       ) : '';
       const userPath = 'user/'+uid+'/richmenu';
       if (signature && state.signature === signature && state.id && !state.pending) {
@@ -66,7 +66,8 @@ function masaluSyncPersonalMenus_(page, assets, token, properties, requestedUid,
         if (!template) {
           stage = '讀取與解壓底圖';
           if (!page.personal.startsWith('personal-grid-')) throw new Error('個人月曆新版底圖尚未同步');
-          const source = JSON.parse(UrlFetchApp.fetch(assets+page.personal).getContentText());
+          const personalAsset = assets+page.personal+(page.today ? '?day='+page.today : '');
+          const source = JSON.parse(UrlFetchApp.fetch(personalAsset).getContentText());
           source.pixels = masaluUnpackMenuAsset_(Utilities.base64Decode(source.pixels));
           source.width = source.width ?? 1250;
           source.height = source.height ?? 422;

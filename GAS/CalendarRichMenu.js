@@ -87,7 +87,7 @@ function masaluCalendarMenuSettings_() {
     channels.push({name:'backup',token:backup,prefix:'MASALU_BACKUP_PERSONAL_MENU_',uids});
   }
   const assets = 'https://raw.githubusercontent.com/EnddenMi128/MaSaLu/main/rich-menu/';
-  const manifest = UrlFetchApp.fetch(assets+'menu.json?week='+start,{muteHttpExceptions:true});
+  const manifest = UrlFetchApp.fetch(assets+'menu.json?day='+today,{muteHttpExceptions:true});
   if (manifest.getResponseCode() !== 200) throw new Error('兩週月曆圖文選單尚未發布');
   const page = JSON.parse(manifest.getContentText());
   if (!page?.menu || !page.alias || !page.image || !page.personal) throw new Error('月曆選單資料不完整');
@@ -196,7 +196,7 @@ function masaluPrepareCalendarRichMenu_(page,assets,token) {
   const existing = masaluCalendarRichMenuRequest_(aliasPath,token,'get',null,404);
   if (existing.getResponseCode() === 200) return JSON.parse(existing.getContentText()).richMenuId;
 
-  const image = UrlFetchApp.fetch(assets+page.image);
+  const image = UrlFetchApp.fetch(assets+page.image+(page.today ? '?day='+page.today : ''));
   const created = masaluCalendarRichMenuRequest_('richmenu',token,'post',page.menu);
   const id = JSON.parse(created.getContentText()).richMenuId;
   try {

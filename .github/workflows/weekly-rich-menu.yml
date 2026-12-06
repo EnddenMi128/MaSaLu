@@ -7,7 +7,7 @@ on:
       - '.github/workflows/weekly-rich-menu.yml'
       - 'rich-menu/generate.py'
   schedule:
-    # 00:08 in Taiwan. Other days also retry if Sunday's run was delayed.
+    # Refresh the highlighted date daily at 00:08 in Taiwan.
     - cron: '8 16 * * *'
   workflow_dispatch:
 
@@ -29,7 +29,8 @@ jobs:
           weekday=$(TZ=Asia/Taipei date +%w)
           start=$(date -u -d "$today - $weekday days" +%F)
           echo "start=$start" >> "$GITHUB_OUTPUT"
-          if jq -e --arg start "$start" '.start == $start and .menu.size.height == 1686' rich-menu/menu.json >/dev/null &&
+          echo "today=$today" >> "$GITHUB_OUTPUT"
+          if jq -e --arg start "$start" --arg today "$today" '.start == $start and .today == $today and .menu.size.height == 1686' rich-menu/menu.json >/dev/null &&
              test -f "rich-menu/calendar-$start-tall-v7.jpg" &&
              test -f "rich-menu/personal-grid-tall-v7-$start.json"; then
             echo "current=true" >> "$GITHUB_OUTPUT"
@@ -38,13 +39,14 @@ jobs:
         if: steps.week.outputs.current != 'true'
         env:
           MENU_START: ${{ steps.week.outputs.start }}
+          MENU_TODAY: ${{ steps.week.outputs.today }}
         run: |
           sudo apt-get update -qq
           sudo apt-get install -y --no-install-recommends fonts-noto-cjk fonts-dejavu-core python3-pil
-          /usr/bin/python3 rich-menu/generate.py "$MENU_START"
+          /usr/bin/python3 rich-menu/generate.py "$MENU_TODAY"
           git config user.name 'github-actions[bot]'
           git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
           git add rich-menu/menu.json "rich-menu/calendar-$MENU_START-tall-v7.jpg" "rich-menu/personal-grid-tall-v7-$MENU_START.json"
-          git commit -m "Update MaSaLu calendar menu for $MENU_START"
+          git commit -m "Highlight $MENU_TODAY in the MaSaLu calendar menu"
           git pull --rebase origin main
           git push origin HEAD:main
