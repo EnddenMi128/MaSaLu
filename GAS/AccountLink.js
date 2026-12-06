@@ -7,16 +7,55 @@ function masaluAccountLinkIdentity_(uid) {
 }
 
 function masaluAccountLinkStart_() {
-  return {ok:true,code:'await_employee_id',message:'請輸入工號。'};
+  return {ok:true,code:'await_employee_id',message:'請在預填的 A 後輸入兩位工號數字，例如 01。'};
 }
 
 function masaluAccountLinkEmployee_(input) {
-  const uid = String(input.lineUid || '');
-  const person = masaluAccountLinkIdentity_(uid);
-  if (!person) return {ok:true,code:'unbound',
-    message:'請團長先核對你的工號與 LINE 帳號。'};
-  if (person.id !== String(input.employeeId || '').toUpperCase()) {
-    return {ok:true,code:'employee_mismatch',message:'工號不符，請確認後重新輸入。'};
+  const uid = String(input.lineUid || '').trim();
+  const employeeId = String(input.employeeId || '').trim().toUpperCase();
+  if (!validLineUid_(uid)) return {ok:true,code:'invalid',message:'無法識別 LINE 帳號。'};
+  if (!/^A\d{2,3}$/.test(employeeId)) {
+    return {ok:true,code:'invalid_employee_id',message:'工號格式錯誤，請在預填的 A 後輸入兩位工號數字，例如 01。'};
+  }
+
+  const lock = LockService.getScriptLock();
+  lock.waitLock(20000);
+  let person;
+  try {
+    const sheet = openBook_().getSheetByName(SHIFT_APP.EMPLOYEES);
+    if (!sheet) return {ok:true,code:'roster_unavailable',message:'目前無法讀取員工名單，請稍後再試。'};
+    const last = sheet.getLastRow();
+    const rows = last < 2 ? [] : sheet.getRange(2,1,last-1,SHIFT_APP.EMP_HEADERS.length).getDisplayValues();
+    const ownMatches = rows.map((row,index)=>({row,index}))
+      .filter(item=>String(item.row[3]||'').trim()===uid);
+    if (ownMatches.length > 1) {
+      return {ok:true,code:'duplicate_line_binding',message:'這個 LINE 帳號有重複綁定紀錄，請聯絡團長確認。'};
+    }
+    if (ownMatches.length === 1) {
+      const row = ownMatches[0].row;
+      person = {id:String(row[0]||'').trim().toUpperCase(),name:String(row[1]||'').trim()};
+      if (person.id !== employeeId) {
+        return {ok:true,code:'employee_mismatch',message:'工號與目前已綁定的 LINE 身分不符，請確認後重新輸入。'};
+      }
+    } else {
+      const matches = rows.map((row,index)=>({row,index}))
+        .filter(item=>String(item.row[0]||'').trim().toUpperCase()===employeeId);
+      if (matches.length !== 1) {
+        return {ok:true,code:matches.length ? 'duplicate_employee_id' : 'not_found',
+          message:matches.length ? '員工名單有重複工號，請聯絡團長處理。' : '找不到工號 '+employeeId+'，請確認後重新輸入。'};
+      }
+      const target = matches[0];
+      if (String(target.row[3]||'').trim()) {
+        return {ok:true,code:'binding_conflict',message:'工號 '+employeeId+' 已綁定其他 LINE 帳號，請聯絡團長。'};
+      }
+      const name = String(target.row[1]||'').trim();
+      sheet.getRange(target.index+2,3,1,3).setValues([['',uid,new Date()]]);
+      SpreadsheetApp.flush();
+      safeLog_('LINE綁定','',employeeId,'成功',name,String(input.eventId||''));
+      person = {id:employeeId,name};
+    }
+  } finally {
+    lock.releaseLock();
   }
   return masaluCompleteAccountLink_(uid,input.channel,person);
 }
@@ -25,7 +64,7 @@ function masaluCompleteAccountLink_(uid,channel,person) {
   if (channel === 'backup') masaluRememberBackupFriend_(uid);
   const other = channel === 'backup' ? 'primary' : 'backup';
   const token = PropertiesService.getScriptProperties().getProperty(other === 'backup' ? 'MASALU_BACKUP_LINE_CHANNEL_ACCESS_TOKEN' : 'LINE_CHANNEL_ACCESS_TOKEN');
-  if (!token) return {ok:true,code:'channel_unavailable',message:'另一個官方帳號尚未設定完成，請稍後再試。'};
+  if (!token) return {ok:true,code:'bound',message:person.id+' 已完成 LINE 帳號綁定。'};
   const profile = UrlFetchApp.fetch('https://api.line.me/v2/bot/profile/'+encodeURIComponent(uid),{
     headers:{Authorization:'Bearer '+token},muteHttpExceptions:true});
   if (profile.getResponseCode() === 200) {
@@ -47,7 +86,7 @@ function masaluCompleteAccountLink_(uid,channel,person) {
 function masaluAccountLinkFollow_(input) {
   const uid = String(input.lineUid || '');
   const person = masaluAccountLinkIdentity_(uid);
-  if (!person) return {ok:true,code:'welcome_unbound',message:'歡迎使用 MaSaLu 排班小幫手！請輸入工號，例如 A03。'};
+  if (!person) return {ok:true,code:'welcome_unbound',message:'歡迎使用 MaSaLu 排班小幫手！請輸入工號，例如 A01。'};
   if (input.channel === 'backup') masaluRememberBackupFriend_(uid);
   return {ok:true,code:'linked',message:person.name+'（'+person.id+'）已自動對應這個官方帳號，無需再輸入工號。'};
 }
