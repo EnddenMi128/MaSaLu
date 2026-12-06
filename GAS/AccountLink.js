@@ -7,7 +7,7 @@ function masaluAccountLinkIdentity_(uid) {
 }
 
 function masaluAccountLinkStart_() {
-  return {ok:true,code:'await_employee_id',message:'請在預填的 A 後輸入兩位工號數字，例如 01。'};
+  return {ok:true,code:'await_employee_id',message:'請輸入工號。'};
 }
 
 function masaluAccountLinkEmployee_(input) {
