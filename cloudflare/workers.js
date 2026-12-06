@@ -243,6 +243,9 @@ async function handleEvent(event, env, ctx) {
   }
   if (event.type === 'postback') {
     const data = event.postback?.data;
+    if (data === 'action=account_link_start') {
+      return handleFollowupEvent(event, { kind: 'account_link_start', lineUid, eventId }, env);
+    }
     if (typeof data === 'string' && data.startsWith('action=calendar_menu&') && data.length <= 300) {
       const params = new URLSearchParams(data);
       const choice = params.get('choice'), value = params.get('value') || '';

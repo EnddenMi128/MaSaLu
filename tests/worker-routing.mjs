@@ -371,7 +371,7 @@ test('all rich menu shortcuts and new reply buttons reach their respective route
     else if (action.type==='postback') {
       assert.equal(action.label,'帳號綁定');
       assert.equal(action.inputOption,'openKeyboard');
-      assert.equal(action.fillInText,'A');
+      assert.equal(action.fillInText,'帳號綁定：A');
       routes.push({type:'postback',postback:{data:action.data}});
       routes.push({type:'message',message:{type:'text',text:action.fillInText+'03'}});
     } else routes.push({type:'message',message:{type:'text',text:action.text}});
@@ -395,7 +395,9 @@ test('all rich menu shortcuts and new reply buttons reach their respective route
     const payload=JSON.parse(init.body);
     if (url===env.GAS_WEB_APP_URL) {
       calls.push(payload);
-      return Response.json({ok:true,code:'done',message:payload.kind==='vacancy' && payload.choice==='list'?'現已滿班':'操作結果'});
+      const message = payload.kind==='account_link_start' ? '請輸入工號。' :
+        payload.kind==='vacancy' && payload.choice==='list' ? '現已滿班' : '操作結果';
+      return Response.json({ok:true,code:'done',message});
     }
     assert.equal(url,'https://api.line.me/v2/bot/message/reply');
     receipts.push(payload);
@@ -406,16 +408,17 @@ test('all rich menu shortcuts and new reply buttons reach their respective route
       method:'POST',body,headers:{'x-line-signature':signature}}),env);
     assert.equal(response.status,200);
     assert.deepEqual(calls.map(call=>[call.kind,call.choice || call.decision]),[
-      ['account_link_employee_id',undefined],
+      ['account_link_start',undefined],['account_link_confirm',undefined],
       ['calendar_menu_action','contact'],['calendar_menu_action','leave'],['calendar_menu_action','replies'],
       ['vacancy','list'],['personal_calendar_menu',undefined],['leave_replacement','skip'],
       ['leave_replacement','select'],['calendar_menu_action','leave_pick'],
       ['calendar_menu_action','reply_pick'],['calendar_menu_action','reply_select'],
       ['calendar_menu_action','contact_reply'],['vacancy','reject'],['calendar_menu_action','reply_send']
     ]);
-    assert.equal(calls[0].employeeId,'A03');
-    assert.equal(receipts.length,routes.length-1);
-    assert.deepEqual(receipts[4].messages,[{type:'text',text:'現已滿班'}]);
+    assert.equal(calls[1].employeeId,'A03');
+    assert.equal(receipts.length,routes.length);
+    assert.deepEqual(receipts[0].messages,[{type:'text',text:'請輸入工號。'}]);
+    assert.deepEqual(receipts[5].messages,[{type:'text',text:'現已滿班'}]);
   } finally {globalThis.fetch=old;}
 });
 
