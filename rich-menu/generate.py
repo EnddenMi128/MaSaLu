@@ -69,7 +69,7 @@ def generate(today, font_path, font_index):
         if label == "帳號綁定":
             action = {"type": "postback", "label": label,
                       "data": "action=calendar_menu&choice=keyboard",
-                      "inputOption": "openKeyboard", "fillInText": "帳號綁定：A"}
+                      "inputOption": "openKeyboard", "fillInText": "A"}
         areas.append({
             "bounds": {"x": x, "y": 1500, "width": 482, "height": 160},
             "action": action,
@@ -98,7 +98,7 @@ def generate(today, font_path, font_index):
         "pixels": base64.b64encode(gzip.compress(personal.tobytes(), mtime=0)).decode(),
         "palette": palette, "glyphs": glyphs
     }, ensure_ascii=False), encoding="utf-8")
-    manifest = {"alias": f"masalu-tall-v7-{today.isoformat()}-today", "image": image_name,
+    manifest = {"alias": f"masalu-tall-v7-{today.isoformat()}-a-day", "image": image_name,
                 "personal": personal_name,
                 "start": start.isoformat(), "end": end.isoformat(), "today": today.isoformat(),
                 "menu": {"size": {"width": WIDTH, "height": HEIGHT}, "selected": True,

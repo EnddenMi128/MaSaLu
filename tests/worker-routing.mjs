@@ -371,7 +371,7 @@ test('all rich menu shortcuts and new reply buttons reach their respective route
     else if (action.type==='postback') {
       assert.equal(action.label,'帳號綁定');
       assert.equal(action.inputOption,'openKeyboard');
-      assert.equal(action.fillInText,'帳號綁定：A');
+      assert.equal(action.fillInText,'A');
       routes.push({type:'postback',postback:{data:action.data}});
       routes.push({type:'message',message:{type:'text',text:action.fillInText+'03'}});
     } else routes.push({type:'message',message:{type:'text',text:action.text}});
@@ -406,7 +406,7 @@ test('all rich menu shortcuts and new reply buttons reach their respective route
       method:'POST',body,headers:{'x-line-signature':signature}}),env);
     assert.equal(response.status,200);
     assert.deepEqual(calls.map(call=>[call.kind,call.choice || call.decision]),[
-      ['account_link_confirm',undefined],
+      ['account_link_employee_id',undefined],
       ['calendar_menu_action','contact'],['calendar_menu_action','leave'],['calendar_menu_action','replies'],
       ['vacancy','list'],['personal_calendar_menu',undefined],['leave_replacement','skip'],
       ['leave_replacement','select'],['calendar_menu_action','leave_pick'],

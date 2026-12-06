@@ -1,5 +1,5 @@
 {
-  "alias": "masalu-tall-v7-2026-12-06-today",
+  "alias": "masalu-tall-v7-2026-12-06-a-day",
   "image": "calendar-2026-12-06-tall-v7.jpg",
   "personal": "personal-grid-tall-v7-2026-12-06.json",
   "start": "2026-12-06",
@@ -208,7 +208,7 @@
           "label": "帳號綁定",
           "data": "action=calendar_menu&choice=keyboard",
           "inputOption": "openKeyboard",
-          "fillInText": "帳號綁定：A"
+          "fillInText": "A"
         }
       },
       {

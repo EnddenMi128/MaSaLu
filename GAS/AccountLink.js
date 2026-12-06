@@ -6,40 +6,17 @@ function masaluAccountLinkIdentity_(uid) {
   return matches.length === 1 ? {id:matches[0],name:roster[matches[0]].name} : null;
 }
 
-function masaluAccountLinkStart_(input) {
-  const uid = String(input.lineUid || '');
-  const person = masaluAccountLinkIdentity_(uid);
-  if (!person) return {ok:true,code:'unbound',
-    message:'尚未找到這個 LINE 身分的團員綁定。請先在任一帳號完成首次身分驗證，再按「帳號綁定」。'};
-  PropertiesService.getScriptProperties().setProperty('MASALU_LINK_PENDING_'+uid,
-    JSON.stringify({channel:input.channel === 'backup' ? 'backup' : 'primary',time:Date.now()}));
-  return {ok:true,code:'await_employee_id',message:'請輸入你的工號，例如 A03。只需要工號，不用綁定碼。'};
+function masaluAccountLinkStart_() {
+  return {ok:true,code:'await_employee_id',message:'請輸入工號，例如 A03。'};
 }
 
 function masaluAccountLinkEmployee_(input) {
   const uid = String(input.lineUid || '');
-  const properties = PropertiesService.getScriptProperties();
-  const key = 'MASALU_LINK_PENDING_'+uid;
-  let pending;
-  try { pending = JSON.parse(properties.getProperty(key) || 'null'); } catch (_) {}
-  if (!pending || Date.now() - pending.time > 10*60*1000 || pending.channel !== input.channel) {
-    properties.deleteProperty(key);
-    return {ok:true,code:'link_expired',message:'請先按圖文選單的「帳號綁定」，再輸入工號 Axx。'};
-  }
-  const person = masaluAccountLinkIdentity_(uid);
-  if (!person || person.id !== String(input.employeeId || '').toUpperCase())
-    return {ok:true,code:'employee_mismatch',message:'工號與目前已綁定的 LINE 身分不符，請確認後重新輸入。'};
-  properties.deleteProperty(key);
-  return masaluCompleteAccountLink_(uid,input.channel,person);
-}
-
-function masaluAccountLinkConfirm_(input) {
-  const uid = String(input.lineUid || '');
   const person = masaluAccountLinkIdentity_(uid);
   if (!person) return {ok:true,code:'unbound',
-    message:'首次綁定請向團長索取你的綁定資料，收到後把「姓名 12 碼綁定碼」整行貼到這裡送出。'};
+    message:'請團長先核對你的工號與 LINE 帳號。'};
   if (person.id !== String(input.employeeId || '').toUpperCase()) {
-    return {ok:true,code:'employee_mismatch',message:'這個工號與你的 LINE 身分不符。請確認工號後，再點「帳號綁定」補上數字。'};
+    return {ok:true,code:'employee_mismatch',message:'工號不符，請確認後重新輸入。'};
   }
   return masaluCompleteAccountLink_(uid,input.channel,person);
 }
@@ -70,7 +47,7 @@ function masaluCompleteAccountLink_(uid,channel,person) {
 function masaluAccountLinkFollow_(input) {
   const uid = String(input.lineUid || '');
   const person = masaluAccountLinkIdentity_(uid);
-  if (!person) return {ok:true,code:'welcome_unbound',message:'歡迎使用 MaSaLu 排班小幫手！請先在任一帳號完成首次團員身分驗證。'};
+  if (!person) return {ok:true,code:'welcome_unbound',message:'歡迎使用 MaSaLu 排班小幫手！請輸入工號，例如 A03。'};
   if (input.channel === 'backup') masaluRememberBackupFriend_(uid);
   return {ok:true,code:'linked',message:person.name+'（'+person.id+'）已自動對應這個官方帳號，無需再輸入工號。'};
 }

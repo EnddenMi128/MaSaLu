@@ -367,10 +367,8 @@ function masaluOriginalDoPost_(e) {
       }
     } else if (input.kind === 'account_link_start') {
       result = masaluAccountLinkStart_(input);
-    } else if (input.kind === 'account_link_employee_id') {
+    } else if (input.kind === 'account_link_employee_id' || input.kind === 'account_link_confirm') {
       result = masaluAccountLinkEmployee_(input);
-    } else if (input.kind === 'account_link_confirm') {
-      result = masaluAccountLinkConfirm_(input);
     } else if (input.kind === 'account_link_follow') {
       result = masaluAccountLinkFollow_(input);
     } else if (input.kind === 'enable_weekly_calendar_menu') {
