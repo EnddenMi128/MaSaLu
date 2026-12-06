@@ -98,7 +98,7 @@ test('LINE binding requires the name and unused code from the same employee row'
   assert.deepEqual(rows[1].slice(2, 4), ['', managerUid]);
 });
 
-test('account linking checks existing UID and employee ID, then auto-registers backup follow',()=>{
+test('account linking binds the entered two-digit suffix and auto-registers backup follow',()=>{
   const {ctx}=harness();
   const saved=new Map();
   saved.set('MASALU_BACKUP_LINE_CHANNEL_ACCESS_TOKEN','backup-token');
@@ -106,7 +106,21 @@ test('account linking checks existing UID and employee ID, then auto-registers b
     getProperty:key=>saved.get(key)||'',setProperty:(key,value)=>saved.set(key,value),
     deleteProperty:key=>saved.delete(key)
   })};
-  ctx.employeeIndex_=()=>({A03:{name:'團員甲',uid}});
+  const rows=[
+    ['A01','團員甲','','',''],
+    ['A04','團員乙','',uid,'']
+  ];
+  const sheet={
+    getLastRow:()=>rows.length+1,
+    getRange(row,column,count,width) {
+      return {
+        getDisplayValues:()=>rows.slice(row-2,row-2+count).map(values=>values.slice(column-1,column-1+width)),
+        setValues:([values])=>rows[row-2].splice(column-1,width,...values)
+      };
+    }
+  };
+  ctx.openBook_=()=>({getSheetByName:()=>sheet});
+  ctx.employeeIndex_=()=>({A04:{name:'團員乙',uid}});
   const calls=[];
   ctx.UrlFetchApp.fetch=(url,options)=>{
     calls.push(url);
@@ -114,13 +128,19 @@ test('account linking checks existing UID and employee ID, then auto-registers b
       getContentText:()=>JSON.stringify({basicId:'@masalu2'})};
   };
   assert.equal(ctx.masaluAccountLinkStart_().message,'請輸入工號。');
-  assert.equal(ctx.masaluAccountLinkEmployee_({lineUid:managerUid,channel:'primary',employeeId:'A03'}).code,'unbound');
+  assert.match(ctx.masaluAccountLinkEmployee_({lineUid:managerUid,channel:'primary',employeeId:'A0'}).message,/工號格式錯誤/);
+  const bound=ctx.masaluAccountLinkEmployee_({lineUid:managerUid,channel:'primary',employeeId:'A01'});
+  assert.equal(bound.code,'add_friend');
+  assert.deepEqual(rows[0].slice(2,4),['',managerUid]);
+  assert.ok(rows[0][4] instanceof Date);
   assert.equal(ctx.masaluAccountLinkEmployee_({lineUid:uid,channel:'primary',employeeId:'A02'}).code,'employee_mismatch');
-  assert.equal(calls.length,0);
-  const link=ctx.masaluAccountLinkEmployee_({lineUid:uid,channel:'primary',employeeId:'A03'});
+  const link=ctx.masaluAccountLinkEmployee_({lineUid:uid,channel:'primary',employeeId:'A04'});
   assert.equal(link.code,'add_friend');
-  assert.match(link.message,/line\.me\/R\/ti\/p\/@masalu2/);
-  assert.deepEqual(calls,['https://api.line.me/v2/bot/profile/'+uid,'https://api.line.me/v2/bot/info']);
+  assert.match(link.message,/line\\.me\\/R\\/ti\\/p\\/@masalu2/);
+  assert.deepEqual(calls,[
+    'https://api.line.me/v2/bot/profile/'+managerUid,'https://api.line.me/v2/bot/info',
+    'https://api.line.me/v2/bot/profile/'+uid,'https://api.line.me/v2/bot/info'
+  ]);
   assert.equal(ctx.masaluAccountLinkFollow_({lineUid:uid,channel:'backup'}).code,'linked');
   assert.equal(saved.get('MASALU_BACKUP_FRIEND_UIDS'),uid);
 });
