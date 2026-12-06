@@ -136,7 +136,7 @@ test('account linking binds the entered two-digit suffix and auto-registers back
   assert.equal(ctx.masaluAccountLinkEmployee_({lineUid:uid,channel:'primary',employeeId:'A02'}).code,'employee_mismatch');
   const link=ctx.masaluAccountLinkEmployee_({lineUid:uid,channel:'primary',employeeId:'A04'});
   assert.equal(link.code,'add_friend');
-  assert.match(link.message,/line\\.me\\/R\\/ti\\/p\\/@masalu2/);
+  assert.ok(link.message.includes('https://line.me/R/ti/p/@masalu2'));
   assert.deepEqual(calls,[
     'https://api.line.me/v2/bot/profile/'+managerUid,'https://api.line.me/v2/bot/info',
     'https://api.line.me/v2/bot/profile/'+uid,'https://api.line.me/v2/bot/info'
