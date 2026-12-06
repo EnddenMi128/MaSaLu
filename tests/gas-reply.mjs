@@ -127,7 +127,7 @@ test('account linking binds the entered two-digit suffix and auto-registers back
     return {getResponseCode:()=>url.endsWith('/bot/info')?200:404,
       getContentText:()=>JSON.stringify({basicId:'@masalu2'})};
   };
-  assert.equal(ctx.masaluAccountLinkStart_().message,'請輸入預填 A 後面的兩位工號數字，例如 01。');
+  assert.equal(ctx.masaluAccountLinkStart_().message,'請直接輸入預填 A 後面的兩位工號數字，例如 01。');
   assert.match(ctx.masaluAccountLinkEmployee_({lineUid:managerUid,channel:'primary',employeeId:'A0'}).message,/工號格式錯誤/);
   const bound=ctx.masaluAccountLinkEmployee_({lineUid:managerUid,channel:'primary',employeeId:'A01'});
   assert.equal(bound.code,'add_friend');
