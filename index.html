@@ -334,7 +334,7 @@ const CALENDAR_API_URL = 'https://leader-shift-line-webhook.edn869728.workers.de
 let lineAccessToken = '';
 let liffReady;
 let activeCacheKey = '';
-const BOOT_CACHE_MS = 90 * 1000;
+const BOOT_CACHE_MS = 24 * 60 * 60 * 1000;
 async function ensureLineIdentity(){
   if(!liffReady){
     liffReady=(async()=>{
@@ -362,7 +362,7 @@ async function ensureLineIdentity(){
 async function calendarMutation(action,payload){
   const token=await ensureLineIdentity();
   const controller=new AbortController();
-  const timer=setTimeout(()=>controller.abort(),30000);
+  const timer=setTimeout(()=>controller.abort(),action==='bootstrap'?8000:30000);
   try{
     const response=await fetch(CALENDAR_API_URL,{
       method:'POST',redirect:'error',signal:controller.signal,
@@ -375,7 +375,7 @@ async function calendarMutation(action,payload){
     }
     return res;
   }catch(err){
-    if(err.name==='AbortError')throw new Error('儲存回應逾時，請重新整理確認結果後再操作');
+    if(err.name==='AbortError')throw new Error(action==='bootstrap'?'月曆同步逾時，請稍後重新整理':'儲存回應逾時，請重新整理確認結果後再操作');
     throw err;
   }finally{clearTimeout(timer);}
 }
@@ -383,7 +383,7 @@ function gasCall(action, payload = {}, timeoutMs = 15000){
   return calendarMutation(action,payload);
 }
 
-/** Session-only preview: names and manager schedules are never shared across LINE identities. */
+/** Personal preview persists by token hash; manager schedules remain session-only. */
 async function bootstrapCacheKey(token){
   const digest=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(token));
   activeCacheKey='masalu:v3:'+new URLSearchParams(location.search).get('view')+':'+Array.from(new Uint8Array(digest)).slice(0,16)
@@ -391,7 +391,7 @@ async function bootstrapCacheKey(token){
   return activeCacheKey;
 }
 function forgetBootstrapCache(){
-  try{ if(activeCacheKey)sessionStorage.removeItem(activeCacheKey); }catch(_){ /* private mode */ }
+  for(const storage of ['sessionStorage','localStorage']){try{if(activeCacheKey)window[storage].removeItem(activeCacheKey);}catch(_){}}
 }
 function applyBootstrap(res,cached=false){
   state.staff=Array.isArray(res.staff)?res.staff:[];
@@ -433,9 +433,11 @@ async function loadBootstrap(){
     let cacheKey;
     try{
       cacheKey=await bootstrapCacheKey(token);
-      const entry=JSON.parse(sessionStorage.getItem(cacheKey)||'null');
-      if(entry?.savedAt && entry.savedAt<=Date.now() && entry.data?.ok && entry.data?.viewer){
+      let entry=JSON.parse(sessionStorage.getItem(cacheKey)||'null');
+      if(!entry){try{const personal=JSON.parse(localStorage.getItem(cacheKey)||'null');if(personal?.data?.viewer && !personal.data.viewer.manager)entry=personal;}catch(_){}}
+      if(entry?.savedAt && entry.savedAt<=Date.now() && Date.now()-entry.savedAt<=BOOT_CACHE_MS && entry.data?.ok && entry.data?.viewer){
         applyBootstrap(entry.data,true);
+        $('#editBtn').hidden=true;
         hadCache=true;
       }
     }catch(_){ /* Storage unavailable or corrupt: request fresh data. */ }
@@ -457,7 +459,11 @@ async function loadBootstrap(){
     const cacheData=res.viewer?.manager?res:{...res,
       staff:res.staff.filter(person=>person.id===res.viewer?.id),
       schedules:res.schedules.filter(row=>row.staffId===res.viewer?.id)};
-    try{if(cacheKey)sessionStorage.setItem(cacheKey,JSON.stringify({savedAt:Date.now(),data:cacheData}));}catch(_){ /* private mode */ }
+    if(cacheKey){
+      const serialized=JSON.stringify({savedAt:Date.now(),data:cacheData});
+      try{sessionStorage.setItem(cacheKey,serialized);}catch(_){}
+      try{if(!res.viewer?.manager){for(let i=localStorage.length-1;i>=0;i--){const k=localStorage.key(i);if(k?.startsWith('masalu:v3:')&&k!==cacheKey)localStorage.removeItem(k);}localStorage.setItem(cacheKey,serialized);}else localStorage.removeItem(cacheKey);}catch(_){}
+    }
   }catch(err){
     if(!hadCache){
       state.viewer=null;
