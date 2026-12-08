@@ -4,7 +4,9 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <title>MASALU 排班月曆</title>
 <link rel="preconnect" href="https://leader-shift-line-webhook.edn869728.workers.dev" crossorigin>
-<script src="https://static.line-scdn.net/liff/edge/2/sdk.js"></script>
+<link rel="preconnect" href="https://static.line-scdn.net" crossorigin>
+<link rel="preconnect" href="https://api.line.me" crossorigin>
+<script id="liffSdk" async src="https://static.line-scdn.net/liff/edge/2/sdk.js"></script>
 <style>
 :root{
   --bg:#f6f7fb;--card:#fff;--text:#202124;--muted:#8a8f98;--line:#e8eaf0;
@@ -338,7 +340,17 @@ const BOOT_CACHE_MS = 24 * 60 * 60 * 1000;
 async function ensureLineIdentity(){
   if(!liffReady){
     liffReady=(async()=>{
-      if(!window.liff)throw new Error('無法載入 LINE 身分辨識元件，請確認網路後重新整理');
+      if(!window.liff){
+        await new Promise((resolve,reject)=>{
+          const sdk=document.getElementById('liffSdk');
+          const finish=(error)=>{clearTimeout(timer);sdk.removeEventListener('load',loaded);sdk.removeEventListener('error',failed);error?reject(error):resolve();};
+          const loaded=()=>finish(window.liff?null:new Error('LINE SDK 初始化失敗'));
+          const failed=()=>finish(new Error('無法載入 LINE 身分辨識元件，請確認網路後重新整理'));
+          const timer=setTimeout(failed,8000);
+          sdk.addEventListener('load',loaded,{once:true});sdk.addEventListener('error',failed,{once:true});
+          if(window.liff)loaded();
+        });
+      }
       try{
         await liff.init({liffId:LIFF_ID});
       }catch(err){
