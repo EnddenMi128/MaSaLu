@@ -1,10 +1,10 @@
 {
-  "alias": "masalu-tall-v7-2027-01-01-ask",
+  "alias": "masalu-tall-v7-2027-01-02-ask",
   "image": "calendar-2026-12-27-tall-v7.jpg",
   "personal": "personal-grid-tall-v7-2026-12-27.json",
   "start": "2026-12-27",
   "end": "2027-01-09",
-  "today": "2027-01-01",
+  "today": "2027-01-02",
   "menu": {
     "size": {
       "width": 2500,
